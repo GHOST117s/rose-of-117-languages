@@ -124,6 +124,17 @@ body.render .controls, body.render .explore { display: none !important; }
 body.exploring #skip { display: none; }
 body.exploring #overview { display: inline-block; }
 
+/* flower toggle: vertical strip under the controls */
+.flowers { position: absolute; top: 66px; right: 26px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; z-index: 6; }
+.flowers button {
+  font-size: 15px; line-height: 1; padding: 7px 10px; cursor: pointer; border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.12); background: rgba(12, 8, 12, 0.6); backdrop-filter: blur(10px);
+  transition: background .15s, border-color .15s, transform .15s;
+}
+.flowers button:hover { background: rgba(245, 181, 27, 0.18); border-color: rgba(245, 181, 27, 0.55); }
+.flowers button.on { border-color: var(--gold); background: rgba(245, 181, 27, 0.22); transform: scale(1.08); }
+body.render .flowers { display: none !important; }
+
 .explore { position: absolute; top: 22px; left: 26px; width: min(380px, calc(100% - 52px)); z-index: 6; opacity: 0; pointer-events: none; transition: opacity .6s; }
 body.exploring .explore { opacity: 1; pointer-events: auto; }
 body:not(.full) .explore { top: 66px; }

@@ -11,7 +11,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 
 import { LANGUAGES } from "./sunflower/data/languages";
 import { createLanguageTextAtlas } from "./sunflower/graphics/textAtlas";
-import { buildSunflowerGeometryBuffers, PART_HEAD } from "./sunflower/graphics/sunflowerGeometry";
+import { buildFlowerGeometryBuffers, FLOWERS, FLOWER_IDS, headFaceFrame, flowerHeadStats, PART_HEAD } from "./sunflower/graphics/sunflowerGeometry";
 import { createSunflowerMaterial } from "./sunflower/graphics/sunflowerShaders";
 import { evaluateTimeline, sampleCameraCurve } from "./sunflower/graphics/timeline";
 import { updateUI, buildLog } from "./ui.js";
@@ -69,10 +69,11 @@ function phraseTexture(lang) {
 }
 
 // Builds a glowing phrase on a real word of `langIndex`, preferring disk florets near azimuth `wantAz` (head-local).
-function makeSpot(metadata, flowerGroup, langIndex, wantAz) {
+function makeSpot(metadata, flowerGroup, langIndex, wantAz, cfg) {
   const lang = LANGUAGES[langIndex];
-  // Disk centre in bloom-local coords (after the head nod tilt, see sunflowerGeometry).
-  const diskCentre = new THREE.Vector3(0, 0.27, 0.225);
+  // Head face after full bloom, derived from the flower's own nod tilt.
+  const face = headFaceFrame(cfg);
+  const diskR = cfg.disk.radius;
   const pick = (strict) => {
     let best = null, bestScore = -Infinity;
     for (const m of metadata) {
@@ -84,9 +85,9 @@ function makeSpot(metadata, flowerGroup, langIndex, wantAz) {
       if (strict) {
         // Prefer a real disk floret mid-disk: dark backdrop, phrase fits within the disk.
         if (m.partType !== PART_HEAD) continue;
-        const dc = p.distanceTo(diskCentre);
-        if (dc < 0.12 || dc > 0.5) continue;
-        score = -Math.abs(dc - 0.32) * 2 - d * 0.7;
+        const dc = p.distanceTo(face.centre);
+        if (dc < Math.min(0.12, diskR * 0.4) || dc > diskR * 1.15) continue;
+        score = -Math.abs(dc - diskR * 0.6) * 2 - d * 0.7;
       } else {
         if (m.partType !== PART_HEAD) continue;
         score = Math.hypot(p.x, p.z) * 0.8 + p.y * 0.3 - d * 0.7;
@@ -100,7 +101,7 @@ function makeSpot(metadata, flowerGroup, langIndex, wantAz) {
   const radial = new THREE.Vector3(best.x, 0, best.z);
   if (radial.lengthSq() < 1e-6) radial.set(1, 0, 0);
   radial.normalize();
-  const normal = radial.multiplyScalar(0.3).add(new THREE.Vector3(0, 0.56, 0.83)).normalize();
+  const normal = radial.multiplyScalar(0.3).add(face.normal).normalize();
   const { tex, aspect, textFrac, textH } = phraseTexture(lang);
   // text spans 0.5 units wide, unless it is short and would get too tall
   let tw = 0.5;
@@ -148,7 +149,6 @@ async function init() {
   scene.add(flowerGroup);
 
   const atlas = await createLanguageTextAtlas(renderer);
-  const data = buildSunflowerGeometryBuffers(atlas.entries);
   const plane = new THREE.PlaneGeometry(1, 1);
   const mkGeom = (buf) => {
     const g = new THREE.InstancedBufferGeometry();
@@ -169,19 +169,66 @@ async function init() {
     return g;
   };
   const material = createSunflowerMaterial(atlas.texture);
-  const baseMesh = new THREE.Mesh(mkGeom(data.base), material);
-  const headMesh = new THREE.Mesh(mkGeom(data.head), material);
-  baseMesh.frustumCulled = headMesh.frustumCulled = false;
-  baseMesh.renderOrder = 0;
-  headMesh.renderOrder = 1;
-  flowerGroup.add(baseMesh, headMesh);
 
-  const spots = SPOT_LANGS.map((name, i) => {
-    const s = makeSpot(data.metadata, flowerGroup, LANGUAGES.findIndex((l) => l.name === name), 0.9 + i * 1.25);
-    s.start = SPOT_START + i * SPOT_DUR;
-    return s;
+  let data = null;
+  let baseMesh = null;
+  let headMesh = null;
+  let spots = [];
+  let currentCfg = FLOWERS.sunflower;
+  let focus = null;        // spot currently focused in explore mode
+  const searchCache = new Map();
+
+  const flowerBar = document.getElementById("flowers");
+  flowerBar.innerHTML = FLOWER_IDS.map((id) => `<button data-flower="${id}" title="${FLOWERS[id].label}">${FLOWERS[id].emoji}</button>`).join("");
+
+  // Rebuilds the whole flower from the shared surface with `id`'s parameters.
+  function applyFlower(id) {
+    currentCfg = FLOWERS[id] || FLOWERS.sunflower;
+    if (baseMesh) {
+      flowerGroup.remove(baseMesh, headMesh);
+      baseMesh.geometry.dispose();
+      headMesh.geometry.dispose();
+    }
+    for (const s of spots) {
+      flowerGroup.remove(s.mesh);
+      s.mesh.geometry.dispose();
+      s.mesh.material.map.dispose();
+      s.mesh.material.dispose();
+    }
+    spots = [];
+    searchCache.clear();
+    if (focus) { focus.mesh.visible = false; focus = null; }
+
+    data = buildFlowerGeometryBuffers(atlas.entries, currentCfg);
+    baseMesh = new THREE.Mesh(mkGeom(data.base), material);
+    headMesh = new THREE.Mesh(mkGeom(data.head), material);
+    baseMesh.frustumCulled = headMesh.frustumCulled = false;
+    baseMesh.renderOrder = 0;
+    headMesh.renderOrder = 1;
+    flowerGroup.add(baseMesh, headMesh);
+
+    spots = SPOT_LANGS.map((name, i) => {
+      const s = makeSpot(data.metadata, flowerGroup, LANGUAGES.findIndex((l) => l.name === name), 0.9 + i * 1.25, currentCfg);
+      s.start = SPOT_START + i * SPOT_DUR;
+      return s;
+    });
+    buildLog(spots.map((s) => s.lang), SPOT_START, SPOT_DUR, SPOT_END + 0.3, { label: currentCfg.label, rayCount: flowerHeadStats(currentCfg).rayCount });
+
+    material.uniforms.uHeadTint.value.set(currentCfg.accent);
+    document.documentElement.style.setProperty("--gold", currentCfg.accent);
+    document.title = `${currentCfg.label} of 117 Languages`;
+    document.getElementById("favicon").href = `data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>${currentCfg.emoji}</text></svg>`;
+    document.getElementById("caption").innerHTML = `22,186 ways to say <em>“i love you”</em><br /><span>one ${currentCfg.label.toLowerCase()} · 117 languages · pure code</span>`;
+    flowerBar.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.flower === currentCfg.id));
+  }
+
+  applyFlower(FLOWERS[QS.get("flower")] ? QS.get("flower") : "sunflower");
+  flowerBar.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b || b.dataset.flower === currentCfg.id) return;
+    applyFlower(b.dataset.flower);
+    replay();
   });
-  buildLog(spots.map((s) => s.lang), SPOT_START, SPOT_DUR, SPOT_END + 0.3);
 
   const desiredPos = new THREE.Vector3(), desiredTarget = new THREE.Vector3();
   const lookAt = new THREE.Vector3();
@@ -289,10 +336,8 @@ async function init() {
   let start = performance.now();
   let quoteFade = 1;
   const settledSnap = evaluateTimeline(SUNFLOWER_END);
-  let focus = null;        // spot currently focused in explore mode
   let flying = false;
   const flyPos = new THREE.Vector3(), flyTarget = new THREE.Vector3();
-  const searchCache = new Map();
 
   const ui = {
     skip: document.getElementById("skip"),
@@ -353,7 +398,7 @@ async function init() {
     const wantAz = Math.atan2(local.z, local.x);
     const key = `${langIndex}:${Math.round(wantAz * 2)}`;
     let s = searchCache.get(key);
-    if (!s) { s = makeSpot(data.metadata, flowerGroup, langIndex, wantAz); searchCache.set(key, s); }
+    if (!s) { s = makeSpot(data.metadata, flowerGroup, langIndex, wantAz, currentCfg); searchCache.set(key, s); }
     focus = s;
     s.mesh.visible = true;
     s.mesh.material.opacity = 0;

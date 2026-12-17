@@ -10,6 +10,8 @@ const FPS = 30;
 const SCALE = 1.5; // 720x1280 CSS -> 1080x1920 pixels
 const args = process.argv.slice(2);
 const stillsArg = args.includes("--stills") ? args[args.indexOf("--stills") + 1] : null;
+const flowerArg = args.find((a) => a.startsWith("--flower="))?.slice("--flower=".length);
+const tag = flowerArg ? `${flowerArg}-` : "";
 const OUT = "out";
 mkdirSync(OUT, { recursive: true });
 
@@ -22,7 +24,7 @@ const CHROME = [
 
 const server = await createServer({ server: { port: 5199, strictPort: false }, logLevel: "error" });
 await server.listen();
-const url = server.resolvedUrls.local[0] + "?render";
+const url = server.resolvedUrls.local[0] + "?render" + (flowerArg ? `&flower=${flowerArg}` : "");
 
 const browser = await puppeteer.launch({
   executablePath: CHROME,
@@ -50,13 +52,13 @@ const shot = async (t, opts) => {
 
 if (stillsArg) {
   for (const t of stillsArg.split(",").map(Number)) {
-    await shot(t, { path: `${OUT}/still_${t}.png`, type: "png" });
+    await shot(t, { path: `${OUT}/${tag}still_${t}.png`, type: "png" });
     console.log("still", t);
   }
 } else {
   const duration = await page.evaluate(() => window.DURATION);
   const total = Math.round(duration * FPS);
-  const outFile = `${OUT}/sunflower-117-languages.mp4`;
+  const outFile = `${OUT}/${flowerArg || "sunflower"}-117-languages.mp4`;
   const ff = spawn("ffmpeg", [
     "-y", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "mjpeg", "-i", "-",
     "-vf", "scale=out_range=tv:out_color_matrix=bt709,format=yuv420p", "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",

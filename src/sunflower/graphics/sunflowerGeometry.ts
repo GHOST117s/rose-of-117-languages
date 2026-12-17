@@ -15,7 +15,7 @@ export const PART_BRACT = 1.0;
 export const PART_STEM = 2.0;
 export const PART_LEAF = 3.0;
 
-export interface SunflowerInstanceMetadata {
+export interface FlowerInstanceMetadata {
   languageIndex: number;
   partType: number;
   bloomPos: THREE.Vector3;
@@ -34,10 +34,10 @@ export interface PackedAttributeBuffers {
   timing: Float32Array;
 }
 
-export interface SunflowerGeometryData {
+export interface FlowerGeometryData {
   base: PackedAttributeBuffers;
   head: PackedAttributeBuffers;
-  metadata: SunflowerInstanceMetadata[];
+  metadata: FlowerInstanceMetadata[];
 }
 
 function createBufferSet(count: number): PackedAttributeBuffers {
@@ -77,25 +77,6 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-// Sunflower ray palette: burnt amber base -> gold -> luminous yellow tip
-const C_RAY_BASE = new THREE.Color('#f59e0b');
-const C_RAY_DEEP = new THREE.Color('#d97706');
-const C_RAY_MID = new THREE.Color('#fbbf24');
-const C_RAY_BRIGHT = new THREE.Color('#facc15');
-const C_RAY_TIP = new THREE.Color('#fde047');
-const C_RAY_PALE = new THREE.Color('#fef3c7');
-// Disk floret palette: dark chocolate core -> amber rim -> pollen glints
-const C_DISK_CORE = new THREE.Color('#3a1c05');
-const C_DISK_MID = new THREE.Color('#5d2d0a');
-const C_DISK_OUTER = new THREE.Color('#7c3f0e');
-const C_DISK_RIM = new THREE.Color('#92400e');
-const C_POLLEN = new THREE.Color('#facc15');
-// Early bud palettes: olive-gold rays, olive-brown disk
-const C_BUD_RAY_DEEP = new THREE.Color('#7c5a10');
-const C_BUD_RAY_MID = new THREE.Color('#d97506');
-const C_BUD_RAY_LIGHT = new THREE.Color('#fbbf24');
-const C_BUD_DISK_DEEP = new THREE.Color('#3a2407');
-const C_BUD_DISK_MID = new THREE.Color('#8a5a16');
 // Stem, bract & leaf greens
 const C_GREEN_DEEP = new THREE.Color('#065f46');
 const C_GREEN_EMERALD = new THREE.Color('#10b981');
@@ -103,12 +84,124 @@ const C_GREEN_BRIGHT = new THREE.Color('#34d399');
 const C_GREEN_MINT = new THREE.Color('#6ee7b7');
 const C_GREEN_PALE = new THREE.Color('#a7f3d0');
 
+// ---------------------------------------------------------------- flower variants
+// Every flower re-parameterizes the same head surface (ray petals + Fibonacci disk),
+// so each variant keeps the exact 22,186-instance budget the atlas and counters assume.
+export interface FlowerPalette {
+  rayBase: THREE.Color; rayDeep: THREE.Color; rayMid: THREE.Color; rayBright: THREE.Color; rayTip: THREE.Color; rayPale: THREE.Color;
+  diskCore: THREE.Color; diskMid: THREE.Color; diskOuter: THREE.Color; diskRim: THREE.Color; pollen: THREE.Color;
+  budRayDeep: THREE.Color; budRayMid: THREE.Color; budRayLight: THREE.Color; budDiskDeep: THREE.Color; budDiskMid: THREE.Color;
+}
+
+export interface FlowerConfig {
+  id: string;
+  label: string;
+  emoji: string;
+  accent: string; // UI accent color
+  headTilt: [number, number]; // nod angle (rad) at bud -> full bloom
+  disk: { radius: number; rise: number };
+  rays: {
+    count: number; jitter: number;
+    baseRadius: [number, number]; width: [number, number]; height: [number, number];
+    budTilt: [number, number]; bloomTilt: [number, number];
+    cupDepth: [number, number]; curlBack: [number, number]; cornerCurl: [number, number];
+  };
+  palette: FlowerPalette;
+}
+
+const c = (hex: string) => new THREE.Color(hex);
+
+export const FLOWERS: Record<string, FlowerConfig> = {
+  sunflower: {
+    id: 'sunflower', label: 'Sunflower', emoji: '🌻', accent: '#f5b51b',
+    headTilt: [0.35, 0.98],
+    disk: { radius: 0.52, rise: 0.19 },
+    rays: {
+      count: 34, jitter: 0.04,
+      baseRadius: [0.42, 0.47], width: [0.34, 0.42], height: [0.95, 1.15],
+      budTilt: [0.10, 0.18], bloomTilt: [1.25, 1.5],
+      cupDepth: [0.03, 0.06], curlBack: [0.04, 0.22], cornerCurl: [0.02, 0.08],
+    },
+    palette: {
+      rayBase: c('#f59e0b'), rayDeep: c('#d97706'), rayMid: c('#fbbf24'), rayBright: c('#facc15'), rayTip: c('#fde047'), rayPale: c('#fef3c7'),
+      diskCore: c('#3a1c05'), diskMid: c('#5d2d0a'), diskOuter: c('#7c3f0e'), diskRim: c('#92400e'), pollen: c('#facc15'),
+      budRayDeep: c('#7c5a10'), budRayMid: c('#d97506'), budRayLight: c('#fbbf24'), budDiskDeep: c('#3a2407'), budDiskMid: c('#8a5a16'),
+    },
+  },
+  daisy: {
+    id: 'daisy', label: 'Daisy', emoji: '🌼', accent: '#f8fafc',
+    headTilt: [0.3, 0.95],
+    disk: { radius: 0.34, rise: 0.14 },
+    rays: {
+      count: 44, jitter: 0.05,
+      baseRadius: [0.26, 0.32], width: [0.16, 0.21], height: [1.15, 1.35],
+      budTilt: [0.08, 0.14], bloomTilt: [1.4, 1.53],
+      cupDepth: [0.015, 0.03], curlBack: [0.02, 0.08], cornerCurl: [0.01, 0.03],
+    },
+    palette: {
+      rayBase: c('#e2e8f0'), rayDeep: c('#cbd5e1'), rayMid: c('#f8fafc'), rayBright: c('#ffffff'), rayTip: c('#fffbeb'), rayPale: c('#ffffff'),
+      diskCore: c('#a16207'), diskMid: c('#ca8a04'), diskOuter: c('#eab308'), diskRim: c('#facc15'), pollen: c('#fde047'),
+      budRayDeep: c('#64748b'), budRayMid: c('#cbd5e1'), budRayLight: c('#ffffff'), budDiskDeep: c('#854d0e'), budDiskMid: c('#facc15'),
+    },
+  },
+  rose: {
+    id: 'rose', label: 'Rose', emoji: '🌹', accent: '#fb7185',
+    headTilt: [0.2, 0.45],
+    disk: { radius: 0.38, rise: 0.3 },
+    rays: {
+      count: 26, jitter: 0.5,
+      baseRadius: [0.1, 0.5], width: [0.55, 0.7], height: [1.15, 1.35],
+      budTilt: [0.15, 0.22], bloomTilt: [0.7, 1.0],
+      cupDepth: [0.15, 0.22], curlBack: [0.05, 0.15], cornerCurl: [0.02, 0.06],
+    },
+    palette: {
+      rayBase: c('#9f1239'), rayDeep: c('#881337'), rayMid: c('#e11d48'), rayBright: c('#fb7185'), rayTip: c('#fda4af'), rayPale: c('#fecdd3'),
+      diskCore: c('#4c0519'), diskMid: c('#881337'), diskOuter: c('#be123c'), diskRim: c('#fb7185'), pollen: c('#fecdd3'),
+      budRayDeep: c('#6b1028'), budRayMid: c('#be123c'), budRayLight: c('#fb7185'), budDiskDeep: c('#3b0413'), budDiskMid: c('#881337'),
+    },
+  },
+  tulip: {
+    id: 'tulip', label: 'Tulip', emoji: '🌷', accent: '#f472b6',
+    headTilt: [0.08, 0.2],
+    disk: { radius: 0.24, rise: 0.38 },
+    rays: {
+      count: 8, jitter: 0.06,
+      baseRadius: [0.16, 0.24], width: [0.58, 0.72], height: [1.15, 1.35],
+      budTilt: [0.05, 0.1], bloomTilt: [0.5, 0.72],
+      cupDepth: [0.14, 0.22], curlBack: [0.02, 0.06], cornerCurl: [0.01, 0.03],
+    },
+    palette: {
+      rayBase: c('#be185d'), rayDeep: c('#9d174d'), rayMid: c('#ec4899'), rayBright: c('#f472b6'), rayTip: c('#fbcfe8'), rayPale: c('#fdf2f8'),
+      diskCore: c('#d97706'), diskMid: c('#fde68a'), diskOuter: c('#fbbf24'), diskRim: c('#f59e0b'), pollen: c('#fef9c3'),
+      budRayDeep: c('#7c1d4a'), budRayMid: c('#db2777'), budRayLight: c('#f9a8d4'), budDiskDeep: c('#b45309'), budDiskMid: c('#fde68a'),
+    },
+  },
+  lotus: {
+    id: 'lotus', label: 'Lotus', emoji: '🪷', accent: '#fda4af',
+    headTilt: [0.2, 0.6],
+    disk: { radius: 0.4, rise: 0.1 },
+    rays: {
+      count: 18, jitter: 0.12,
+      baseRadius: [0.24, 0.4], width: [0.52, 0.66], height: [1.0, 1.2],
+      budTilt: [0.1, 0.15], bloomTilt: [0.95, 1.25],
+      cupDepth: [0.05, 0.09], curlBack: [0.03, 0.1], cornerCurl: [0.02, 0.05],
+    },
+    palette: {
+      rayBase: c('#f472b6'), rayDeep: c('#db2777'), rayMid: c('#fbcfe8'), rayBright: c('#fdf2f8'), rayTip: c('#ffffff'), rayPale: c('#ffffff'),
+      diskCore: c('#b45309'), diskMid: c('#f59e0b'), diskOuter: c('#fbbf24'), diskRim: c('#fde68a'), pollen: c('#fef9c3'),
+      budRayDeep: c('#be185d'), budRayMid: c('#f9a8d4'), budRayLight: c('#fff1f2'), budDiskDeep: c('#92400e'), budDiskMid: c('#fbbf24'),
+    },
+  },
+};
+export const FLOWER_IDS = Object.keys(FLOWERS);
+
 const HEAD_Y = 0.12;
-const DISK_R = 0.52;
+// Sunflower disk radius the disk word density is calibrated against.
+const DISK_R_REF = 0.52;
 
 // The whole head nods toward the camera (+Z) as it opens, like a real sunflower.
-function applyHeadTilt(pos: THREE.Vector3, openAmount: number): THREE.Vector3 {
-  const angle = lerp(0.35, 0.98, openAmount);
+function applyHeadTilt(pos: THREE.Vector3, openAmount: number, tilt: [number, number]): THREE.Vector3 {
+  const angle = lerp(tilt[0], tilt[1], openAmount);
   const cosA = Math.cos(angle);
   const sinA = Math.sin(angle);
   const dy = pos.y - HEAD_Y;
@@ -138,7 +231,7 @@ interface RaySpec {
  * Long flat golden ray petal: pointed tip, gentle cup, tip droops back.
  * In the bud it wraps the closed head; in bloom it lies flat around the disk.
  */
-function evalRaySurface(spec: RaySpec, u: number, v: number, openAmount: number, outPos: THREE.Vector3): THREE.Vector3 {
+function evalRaySurface(spec: RaySpec, u: number, v: number, openAmount: number, outPos: THREE.Vector3, cfg: FlowerConfig): THREE.Vector3 {
   const absU = Math.abs(u);
   const budWidthProfile = Math.sin(clamp(v, 0.04, 0.99) * Math.PI * 0.85) * (1.0 - 0.25 * v);
   const bloomWidthProfile = Math.pow(Math.max(Math.sin(Math.PI * Math.pow(clamp(v, 0.01, 1.0), 0.8)), 0), 0.75);
@@ -163,16 +256,16 @@ function evalRaySurface(spec: RaySpec, u: number, v: number, openAmount: number,
   const cosA = Math.cos(spec.angle);
   const sinA = Math.sin(spec.angle);
   outPos.set(localX * cosA + (radialOffset + tiltedZ) * sinA, spec.baseY + tiltedY, -localX * sinA + (radialOffset + tiltedZ) * cosA);
-  return applyHeadTilt(outPos, openAmount);
+  return applyHeadTilt(outPos, openAmount, cfg.headTilt);
 }
 
 /** Center disk: bud = packed ovoid dome; bloom = gently domed disk. u = radial fraction, v = theta/2pi. */
-function evalDiskSurface(rFrac: number, theta01: number, openAmount: number, outPos: THREE.Vector3): THREE.Vector3 {
+function evalDiskSurface(rFrac: number, theta01: number, openAmount: number, outPos: THREE.Vector3, cfg: FlowerConfig): THREE.Vector3 {
   const theta = theta01 * Math.PI * 2;
   const cosT = Math.cos(theta);
   const sinT = Math.sin(theta);
-  const bloomR = rFrac * DISK_R;
-  const bloomY = HEAD_Y + 0.08 + 0.19 * (1.0 - rFrac * rFrac) - 0.03 * smoothstep(0.85, 1.0, rFrac);
+  const bloomR = rFrac * cfg.disk.radius;
+  const bloomY = HEAD_Y + 0.08 + cfg.disk.rise * (1.0 - rFrac * rFrac) - 0.03 * smoothstep(0.85, 1.0, rFrac);
   const phi = rFrac * 1.25;
   const budR = 0.3;
   outPos.set(
@@ -180,7 +273,7 @@ function evalDiskSurface(rFrac: number, theta01: number, openAmount: number, out
     lerp(HEAD_Y + 0.12 + budR * Math.cos(phi), bloomY, openAmount),
     lerp(budR * Math.sin(phi) * sinT, bloomR * sinT, openAmount)
   );
-  return applyHeadTilt(outPos, openAmount);
+  return applyHeadTilt(outPos, openAmount, cfg.headTilt);
 }
 
 function computeSurfaceFrame(
@@ -256,12 +349,12 @@ function evalBractSurface(bractIndex: number, u: number, v: number, openAmount: 
   return outPos;
 }
 
-export function buildSunflowerGeometryBuffers(atlasEntries: PhraseAtlasEntry[]): SunflowerGeometryData {
+export function buildFlowerGeometryBuffers(atlasEntries: PhraseAtlasEntry[], cfg: FlowerConfig): FlowerGeometryData {
   const rand = createRng(22186);
   const numLangs = atlasEntries.length;
   const base = createBufferSet(BASE_INSTANCES);
   const head = createBufferSet(HEAD_INSTANCES);
-  const metadata: SunflowerInstanceMetadata[] = new Array(TOTAL_INSTANCES);
+  const metadata: FlowerInstanceMetadata[] = new Array(TOTAL_INSTANCES);
   let basePtr = 0;
   let headPtr = 0;
   let metaPtr = 0;
@@ -272,6 +365,18 @@ export function buildSunflowerGeometryBuffers(atlasEntries: PhraseAtlasEntry[]):
   const tmpColor = new THREE.Color();
   const tmpBudCol = new THREE.Color();
   const pickLanguage = (idx: number): PhraseAtlasEntry => atlasEntries[(idx * 73 + Math.floor(rand() * 19)) % numLangs];
+
+  // Disk words scale with the disk so every flower has sunflower-like density.
+  const diskScale = cfg.disk.radius / DISK_R_REF;
+  const { diskCount: DISK_COUNT, rayCount: RAY_COUNT } = flowerHeadStats(cfg);
+
+  const {
+    rayBase: C_RAY_BASE, rayDeep: C_RAY_DEEP, rayMid: C_RAY_MID, rayBright: C_RAY_BRIGHT,
+    rayTip: C_RAY_TIP, rayPale: C_RAY_PALE, diskCore: C_DISK_CORE, diskMid: C_DISK_MID,
+    diskOuter: C_DISK_OUTER, diskRim: C_DISK_RIM, pollen: C_POLLEN,
+    budRayDeep: C_BUD_RAY_DEEP, budRayMid: C_BUD_RAY_MID, budRayLight: C_BUD_RAY_LIGHT,
+    budDiskDeep: C_BUD_DISK_DEEP, budDiskMid: C_BUD_DISK_MID,
+  } = cfg.palette;
 
   const writeToSet = (
     buf: PackedAttributeBuffers, idx: number, entry: PhraseAtlasEntry, qScale: number,
@@ -324,32 +429,39 @@ export function buildSunflowerGeometryBuffers(atlasEntries: PhraseAtlasEntry[]):
     metadata[metaPtr++] = { languageIndex: entry.index, partType: pType, bloomPos: pBloom.clone() };
   };
 
-  // 1. 34 GOLDEN RAY PETALS (6,500 instances)
-  const NUM_RAYS = 34;
+  // 1. RAY PETALS (6,500 instances on the sunflower)
+  const R = cfg.rays;
+  const NUM_RAYS = R.count;
   const raySpecs: RaySpec[] = [];
   const rayWeights: number[] = [];
   for (let i = 0; i < NUM_RAYS; i++) {
     const spec: RaySpec = {
       index: i,
-      angle: (i / NUM_RAYS) * Math.PI * 2 + (rand() - 0.5) * 0.04,
-      baseRadius: lerp(0.42, 0.47, rand()),
+      angle: (i / NUM_RAYS) * Math.PI * 2 + (rand() - 0.5) * R.jitter,
+      baseRadius: lerp(R.baseRadius[0], R.baseRadius[1], rand()),
       baseY: HEAD_Y + 0.01 + (rand() - 0.5) * 0.03,
-      width: lerp(0.34, 0.42, rand()),
-      height: lerp(0.95, 1.15, i % 2 === 0 ? rand() * 0.5 + 0.5 : rand() * 0.5),
-      budTilt: 0.10 + rand() * 0.08,
-      bloomTilt: lerp(1.25, 1.5, rand()),
-      cupDepth: lerp(0.03, 0.06, rand()),
-      curlBack: lerp(0.04, 0.22, rand()),
-      cornerCurl: lerp(0.02, 0.08, rand()),
+      width: lerp(R.width[0], R.width[1], rand()),
+      height: lerp(R.height[0], R.height[1], i % 2 === 0 ? rand() * 0.5 + 0.5 : rand() * 0.5),
+      budTilt: lerp(R.budTilt[0], R.budTilt[1], rand()),
+      bloomTilt: lerp(R.bloomTilt[0], R.bloomTilt[1], rand()),
+      cupDepth: lerp(R.cupDepth[0], R.cupDepth[1], rand()),
+      curlBack: lerp(R.curlBack[0], R.curlBack[1], rand()),
+      cornerCurl: lerp(R.cornerCurl[0], R.cornerCurl[1], rand()),
       seed: rand(),
       tint: rand(),
     };
     raySpecs.push(spec);
     rayWeights.push(spec.width * spec.height);
   }
+  // Keep per-word spacing constant across flowers: scale words by sqrt(area per word),
+  // normalized so the sunflower (34 x ~0.38 x ~1.05, 6,500 words) stays at scale 1.
+  // Floor at 0.95: flowers with many small petals must overlap words, never shrink them
+  // to sub-pixel specks that vanish at hero distance.
+  const rayArea = rayWeights.reduce((a, b) => a + b, 0) * 0.6;
+  const rayWordScale = clamp(Math.sqrt((rayArea / RAY_COUNT) / 0.00125), 0.95, 1.8);
   const totalRayWeight = rayWeights.reduce((a, b) => a + b, 0);
-  const rayCounts = rayWeights.map((w) => Math.floor((w / totalRayWeight) * RAY_INSTANCES));
-  let rayRemainder = RAY_INSTANCES - rayCounts.reduce((a, b) => a + b, 0);
+  const rayCounts = rayWeights.map((w) => Math.floor((w / totalRayWeight) * RAY_COUNT));
+  let rayRemainder = RAY_COUNT - rayCounts.reduce((a, b) => a + b, 0);
   for (let i = NUM_RAYS - 1; rayRemainder > 0; i = (i - 1 + NUM_RAYS) % NUM_RAYS) { rayCounts[i]++; rayRemainder--; }
 
   for (let rIdx = 0; rIdx < NUM_RAYS; rIdx++) {
@@ -360,8 +472,8 @@ export function buildSunflowerGeometryBuffers(atlasEntries: PhraseAtlasEntry[]):
     const rayDelay = 0.02 + spec.seed * 0.1;
     const addRayInstance = (u: number, v: number, isRim: boolean) => {
       const entry = pickLanguage(headPtr);
-      computeSurfaceFrame((uu, vv, out) => evalRaySurface(spec, uu, vv, 0.0, out), u, v, tmpBudPos, tmpBudQuat);
-      computeSurfaceFrame((uu, vv, out) => evalRaySurface(spec, uu, vv, 1.0, out), u, v, tmpBloomPos, tmpBloomQuat);
+      computeSurfaceFrame((uu, vv, out) => evalRaySurface(spec, uu, vv, 0.0, out, cfg), u, v, tmpBudPos, tmpBudQuat);
+      computeSurfaceFrame((uu, vv, out) => evalRaySurface(spec, uu, vv, 1.0, out, cfg), u, v, tmpBloomPos, tmpBloomQuat);
       const vGrad = smoothstep(0.05, 0.55, v);
       const tipGrad = smoothstep(0.55, 1.0, v);
       tmpColor.copy(C_RAY_BASE).lerp(C_RAY_DEEP, spec.tint * 0.5).lerp(C_RAY_MID, vGrad * 0.85)
@@ -369,7 +481,7 @@ export function buildSunflowerGeometryBuffers(atlasEntries: PhraseAtlasEntry[]):
       if (isRim) tmpColor.lerp(C_RAY_PALE, 0.25);
       tmpBudCol.copy(C_BUD_RAY_DEEP).lerp(C_BUD_RAY_MID, 0.25 + 0.65 * vGrad).lerp(C_BUD_RAY_LIGHT, isRim ? 0.45 : tipGrad * 0.35);
       const tipShrink = 0.35 + 0.65 * Math.sin(Math.PI * Math.pow(clamp(v, 0.02, 0.98), 0.7));
-      const baseQScale = (isRim ? lerp(0.024, 0.032, rand()) : lerp(0.03, 0.04, rand())) * tipShrink;
+      const baseQScale = (isRim ? lerp(0.024, 0.032, rand()) : lerp(0.03, 0.04, rand())) * tipShrink * rayWordScale;
       writeToSet(head, headPtr++, entry, baseQScale, tmpBudPos, tmpBudQuat, tmpBloomPos, tmpBloomQuat,
         tmpColor, tmpBudCol, 0.85, clamp(lerp(0.06, 0.76, Math.pow(rand(), 0.9)), 0, 0.85), rayDelay, PART_HEAD);
     };
@@ -401,21 +513,21 @@ export function buildSunflowerGeometryBuffers(atlasEntries: PhraseAtlasEntry[]):
     }
   }
 
-  // 2. CENTER DISK — Fibonacci phyllotaxis (12,700 instances, golden angle)
+  // 2. CENTER DISK — Fibonacci phyllotaxis (12,700 instances on the sunflower, golden angle)
   const GOLDEN_ANGLE = 137.50776405 * (Math.PI / 180);
-  for (let i = 0; i < DISK_INSTANCES; i++) {
-    const rFrac = clamp(Math.sqrt((i + 0.5 + (rand() - 0.5) * 0.7) / DISK_INSTANCES), 0.003, 0.995);
+  for (let i = 0; i < DISK_COUNT; i++) {
+    const rFrac = clamp(Math.sqrt((i + 0.5 + (rand() - 0.5) * 0.7) / DISK_COUNT), 0.003, 0.995);
     const theta01 = (((i * GOLDEN_ANGLE) / (Math.PI * 2)) % 1 + 1) % 1;
     const entry = pickLanguage(headPtr);
-    computeSurfaceFrame((uu, vv, out) => evalDiskSurface(uu, vv, 0.0, out), rFrac, theta01, tmpBudPos, tmpBudQuat);
-    computeSurfaceFrame((uu, vv, out) => evalDiskSurface(uu, vv, 1.0, out), rFrac, theta01, tmpBloomPos, tmpBloomQuat);
+    computeSurfaceFrame((uu, vv, out) => evalDiskSurface(uu, vv, 0.0, out, cfg), rFrac, theta01, tmpBudPos, tmpBudQuat);
+    computeSurfaceFrame((uu, vv, out) => evalDiskSurface(uu, vv, 1.0, out, cfg), rFrac, theta01, tmpBloomPos, tmpBloomQuat);
     tmpColor.copy(C_DISK_CORE).lerp(C_DISK_MID, smoothstep(0.1, 0.55, rFrac))
       .lerp(C_DISK_OUTER, smoothstep(0.55, 0.85, rFrac)).lerp(C_DISK_RIM, smoothstep(0.85, 1.0, rFrac) * 0.8);
     if (rFrac > 0.7 && rand() < 0.3) tmpColor.lerp(C_POLLEN, 0.5);
     else if (rand() < 0.08) tmpColor.lerp(C_DISK_OUTER, 0.5);
     tmpBudCol.copy(C_BUD_DISK_DEEP).lerp(C_BUD_DISK_MID, smoothstep(0.2, 0.9, rFrac))
       .lerp(C_BUD_RAY_LIGHT, smoothstep(0.85, 1.0, rFrac) * 0.4);
-    const qScale = lerp(0.02, 0.04, Math.pow(rFrac, 0.7)) * (0.9 + 0.2 * rand());
+    const qScale = lerp(0.02, 0.04, Math.pow(rFrac, 0.7)) * (0.9 + 0.2 * rand()) * Math.max(diskScale, 0.75);
     writeToSet(head, headPtr++, entry, qScale, tmpBudPos, tmpBudQuat, tmpBloomPos, tmpBloomQuat,
       tmpColor, tmpBudCol, 0.15 + 0.55 * rFrac, clamp(rand() * 0.5 + (1.0 - rFrac) * 0.25, 0, 0.85),
       0.12 + (1.0 - rFrac) * 0.55, PART_HEAD);
@@ -499,5 +611,24 @@ export function buildSunflowerGeometryBuffers(atlasEntries: PhraseAtlasEntry[]):
     }
   }
 
+  // Every flower must fill the fixed instance budget: the atlas packing and the
+  // 22,186 / 117 counters assume exactly these totals.
+  if (headPtr !== HEAD_INSTANCES || basePtr !== BASE_INSTANCES) {
+    throw new Error(`instance budget broken: head ${headPtr}/${HEAD_INSTANCES}, base ${basePtr}/${BASE_INSTANCES}`);
+  }
   return { base, head, metadata };
+}
+
+/** Ray/disk split of the fixed head budget for a flower. */
+export function flowerHeadStats(cfg: FlowerConfig): { rayCount: number; diskCount: number } {
+  const diskScale = cfg.disk.radius / DISK_R_REF;
+  const diskCount = Math.max(900, Math.round(DISK_INSTANCES * diskScale * diskScale));
+  return { rayCount: HEAD_INSTANCES - diskCount, diskCount };
+}
+
+/** Where the head faces after full bloom: used to aim spotlight phrases. */
+export function headFaceFrame(cfg: FlowerConfig): { centre: THREE.Vector3; normal: THREE.Vector3 } {
+  const angle = cfg.headTilt[1];
+  const centre = applyHeadTilt(new THREE.Vector3(0, HEAD_Y + 0.08 + cfg.disk.rise * 0.8, 0), 1, cfg.headTilt);
+  return { centre, normal: new THREE.Vector3(0, Math.cos(angle), Math.sin(angle)) };
 }

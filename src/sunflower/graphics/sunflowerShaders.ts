@@ -172,6 +172,7 @@ export const SUNFLOWER_FRAGMENT_SHADER = /* glsl */ `
   uniform float uBloomProgress;
   uniform float uMacroDim;
   uniform float uTime;
+  uniform vec3 uHeadTint;
 
   varying vec2 vUv;
   varying vec2 vUvFlip;
@@ -204,7 +205,7 @@ export const SUNFLOWER_FRAGMENT_SHADER = /* glsl */ `
       // Preserve the dark disk heart -> luminous golden rays
       float coreDepth = mix(0.92, 1.06, smoothstep(0.0, 0.88, vLayerIndex));
       baseCol *= coreDepth;
-      baseCol += vec3(0.20, 0.13, 0.02) * fresnel * (0.4 + 0.6 * vLayerIndex);
+      baseCol += uHeadTint * fresnel * 0.6 * (0.4 + 0.6 * vLayerIndex);
     } else {
       baseCol = baseCol * 1.38 + vec3(0.08, 0.24, 0.17) * fresnel;
     }
@@ -235,6 +236,7 @@ export function createSunflowerMaterial(atlasTexture: THREE.Texture): THREE.Shad
       uStemProgress: { value: 0 },
       uBloomProgress: { value: 0 },
       uMacroDim: { value: 0 },
+      uHeadTint: { value: new THREE.Color('#f5b51b') },
     },
     vertexShader: SUNFLOWER_VERTEX_SHADER,
     fragmentShader: SUNFLOWER_FRAGMENT_SHADER,
