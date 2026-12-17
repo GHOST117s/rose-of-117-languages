@@ -9,23 +9,23 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 
-import { LANGUAGES } from "./rose/data/languages";
-import { createLanguageTextAtlas } from "./rose/graphics/textAtlas";
-import { buildRoseGeometryBuffers, PART_PETAL } from "./rose/graphics/roseGeometry";
-import { createRoseMaterial } from "./rose/graphics/roseShaders";
-import { evaluateTimeline, sampleCameraCurve } from "./rose/graphics/timeline";
+import { LANGUAGES } from "./sunflower/data/languages";
+import { createLanguageTextAtlas } from "./sunflower/graphics/textAtlas";
+import { buildSunflowerGeometryBuffers, PART_HEAD } from "./sunflower/graphics/sunflowerGeometry";
+import { createSunflowerMaterial } from "./sunflower/graphics/sunflowerShaders";
+import { evaluateTimeline, sampleCameraCurve } from "./sunflower/graphics/timeline";
 import { updateUI, buildLog } from "./ui.js";
 
 // ---------------------------------------------------------------- timeline
 // 0 → 20s    bud, stem, bloom, macro and orbit
-// 20 → 29.7  "read": the camera zooms onto real words on the petals, one language at a time
-// 29.7 → 35  pull back to the full rose, quote, hold
+// 20 → 29.7  "read": the camera zooms onto real words on the head, one language at a time
+// 29.7 → 35  pull back to the full sunflower, quote, hold
 // then (live page only) explore mode: orbit, zoom, search any language
 const SPOT_LANGS = ["Tamil", "Hindi", "Korean", "Arabic", "French"];
 const SPOT_START = 20.2;
 const SPOT_DUR = 1.9;
 const SPOT_END = SPOT_START + SPOT_LANGS.length * SPOT_DUR;
-const ROSE_END = 20.0; // rose animation is fully settled by here
+const SUNFLOWER_END = 20.0; // sunflower animation is fully settled by here
 const DURATION = 35.0;
 
 const QS = new URLSearchParams(location.search);
@@ -47,7 +47,7 @@ function phraseTexture(lang) {
   const textW = Math.ceil(ctx.measureText(lang.phrase).width);
   const padX = 260, H = Math.round(fs * 3.0);
   c.width = textW + padX * 2; c.height = H;
-  // soft dark backing so the phrase reads over bright petals
+  // soft dark backing so the phrase reads over the bright head
   ctx.filter = "blur(46px)";
   ctx.fillStyle = "rgba(6, 1, 4, 0.9)";
   ctx.fillRect(padX * 0.55, H * 0.2, c.width - padX * 1.1, H * 0.6);
@@ -56,7 +56,7 @@ function phraseTexture(lang) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.direction = lang.rtl ? "rtl" : "ltr";
-  ctx.shadowColor = "rgba(255, 70, 135, 1)";
+  ctx.shadowColor = "rgba(245, 181, 27, 1)";
   ctx.shadowBlur = 34;
   ctx.fillStyle = "#fff";
   ctx.fillText(lang.phrase, c.width / 2, H * 0.53);
@@ -68,30 +68,39 @@ function phraseTexture(lang) {
   return { tex, aspect: c.width / H, textFrac: textW / c.width, textH: (fs * 1.25) / H };
 }
 
-// Builds a glowing phrase on a real word of `langIndex`, preferring petals near azimuth `wantAz` (rose-local).
-function makeSpot(metadata, roseGroup, langIndex, wantAz) {
+// Builds a glowing phrase on a real word of `langIndex`, preferring disk florets near azimuth `wantAz` (head-local).
+function makeSpot(metadata, flowerGroup, langIndex, wantAz) {
   const lang = LANGUAGES[langIndex];
+  // Disk centre in bloom-local coords (after the head nod tilt, see sunflowerGeometry).
+  const diskCentre = new THREE.Vector3(0, 0.27, 0.225);
   const pick = (strict) => {
     let best = null, bestScore = -Infinity;
     for (const m of metadata) {
       if (m.languageIndex !== langIndex) continue;
-      if (strict && m.partType !== PART_PETAL) continue;
       const p = m.bloomPos;
-      const rh = Math.hypot(p.x, p.z);
-      if (strict && (p.y < -0.1 || rh < 0.6)) continue;
       let d = Math.abs(Math.atan2(p.z, p.x) - wantAz) % (Math.PI * 2);
       if (d > Math.PI) d = Math.PI * 2 - d;
-      const score = rh * 0.8 + p.y * 0.3 - d * 0.7;
+      let score;
+      if (strict) {
+        // Prefer a real disk floret mid-disk: dark backdrop, phrase fits within the disk.
+        if (m.partType !== PART_HEAD) continue;
+        const dc = p.distanceTo(diskCentre);
+        if (dc < 0.12 || dc > 0.5) continue;
+        score = -Math.abs(dc - 0.32) * 2 - d * 0.7;
+      } else {
+        if (m.partType !== PART_HEAD) continue;
+        score = Math.hypot(p.x, p.z) * 0.8 + p.y * 0.3 - d * 0.7;
+      }
       if (score > bestScore) { bestScore = score; best = p; }
     }
     return best;
   };
   const best = pick(true) || pick(false) || new THREE.Vector3(1, 0.5, 0);
-  const normal = new THREE.Vector3(best.x, 0, best.z);
-  if (normal.lengthSq() < 1e-6) normal.set(1, 0, 0);
-  normal.normalize();
-  normal.y = 0.45;
-  normal.normalize();
+  // Face the nodding head: mostly the tilted face normal, biased to the spot's radial side.
+  const radial = new THREE.Vector3(best.x, 0, best.z);
+  if (radial.lengthSq() < 1e-6) radial.set(1, 0, 0);
+  radial.normalize();
+  const normal = radial.multiplyScalar(0.3).add(new THREE.Vector3(0, 0.56, 0.83)).normalize();
   const { tex, aspect, textFrac, textH } = phraseTexture(lang);
   // text spans 0.5 units wide, unless it is short and would get too tall
   let tw = 0.5;
@@ -101,13 +110,13 @@ function makeSpot(metadata, roseGroup, langIndex, wantAz) {
   const frame = tw / 0.43; // camera distance that fills ~70% of the width
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(w, h),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, color: new THREE.Color("#ffe3ec"), opacity: 0 }),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, color: new THREE.Color("#fff3c4"), opacity: 0 }),
   );
   mesh.position.copy(best).addScaledVector(normal, 0.05);
   mesh.lookAt(mesh.position.clone().add(normal));
   mesh.renderOrder = 10;
   mesh.visible = false;
-  roseGroup.add(mesh);
+  flowerGroup.add(mesh);
   return { lang, langIndex, mesh, normal, frame };
 }
 
@@ -119,13 +128,13 @@ async function init() {
   const canvas = document.getElementById("gl");
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#030305");
+  scene.background = new THREE.Color("#0a0803");
   const camera = new THREE.PerspectiveCamera(42, W / H, 0.02, 80);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: RENDER_MODE, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(W, H, false);
-  renderer.setClearColor(new THREE.Color("#030305"), 1);
+  renderer.setClearColor(new THREE.Color("#0a0803"), 1);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.96;
 
@@ -135,11 +144,11 @@ async function init() {
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
 
-  const roseGroup = new THREE.Group();
-  scene.add(roseGroup);
+  const flowerGroup = new THREE.Group();
+  scene.add(flowerGroup);
 
   const atlas = await createLanguageTextAtlas(renderer);
-  const data = buildRoseGeometryBuffers(atlas.entries);
+  const data = buildSunflowerGeometryBuffers(atlas.entries);
   const plane = new THREE.PlaneGeometry(1, 1);
   const mkGeom = (buf) => {
     const g = new THREE.InstancedBufferGeometry();
@@ -159,16 +168,16 @@ async function init() {
     set("aTiming", buf.timing, 2);
     return g;
   };
-  const material = createRoseMaterial(atlas.texture);
+  const material = createSunflowerMaterial(atlas.texture);
   const baseMesh = new THREE.Mesh(mkGeom(data.base), material);
-  const petalMesh = new THREE.Mesh(mkGeom(data.petals), material);
-  baseMesh.frustumCulled = petalMesh.frustumCulled = false;
+  const headMesh = new THREE.Mesh(mkGeom(data.head), material);
+  baseMesh.frustumCulled = headMesh.frustumCulled = false;
   baseMesh.renderOrder = 0;
-  petalMesh.renderOrder = 1;
-  roseGroup.add(baseMesh, petalMesh);
+  headMesh.renderOrder = 1;
+  flowerGroup.add(baseMesh, headMesh);
 
   const spots = SPOT_LANGS.map((name, i) => {
-    const s = makeSpot(data.metadata, roseGroup, LANGUAGES.findIndex((l) => l.name === name), 0.9 + i * 1.25);
+    const s = makeSpot(data.metadata, flowerGroup, LANGUAGES.findIndex((l) => l.name === name), 0.9 + i * 1.25);
     s.start = SPOT_START + i * SPOT_DUR;
     return s;
   });
@@ -181,7 +190,7 @@ async function init() {
 
   const setFov = (fov) => { if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); } };
   const fovAt = (t) => 30 + 12 * smooth(6.0, 9.0, t) - 8 * smooth(SPOT_END, SPOT_END + 2.5, t) + (FULL ? 4 : 0);
-  const roseRotAt = (t) => (t >= 16.5 ? (t - 16.5) * 0.068 : Math.sin(t * 0.25) * 0.03);
+  const headRotAt = (t) => (t >= 16.5 ? Math.sin((t - 16.5) * 0.25) * 0.18 : Math.sin(t * 0.25) * 0.03); // gentle sway: keep the face to camera
 
   function setUniforms(t, snap) {
     const u = material.uniforms;
@@ -194,21 +203,21 @@ async function init() {
 
   // ---- the scripted reel (also used frame by frame for the MP4 export)
   function renderAt(t) {
-    const snap = evaluateTimeline(Math.min(t, ROSE_END));
+    const snap = evaluateTimeline(Math.min(t, SUNFLOWER_END));
     setUniforms(t, snap);
-    roseGroup.rotation.y = roseRotAt(t);
-    roseGroup.updateMatrixWorld(true);
+    flowerGroup.rotation.y = headRotAt(t);
+    flowerGroup.updateMatrixWorld(true);
 
     let follow = 5.8; // damping rate
     let spotInfo = null;
-    if (t < ROSE_END) {
+    if (t < SUNFLOWER_END) {
       sampleCameraCurve(t, desiredPos, desiredTarget);
     } else if (t < SPOT_END) {
       const i = Math.min(spots.length - 1, Math.floor((t - SPOT_START) / SPOT_DUR));
       const s = spots[Math.max(0, i)];
       const local = clamp01((t - s.start) / SPOT_DUR);
       s.mesh.getWorldPosition(wp);
-      wn.copy(s.normal).transformDirection(roseGroup.matrixWorld);
+      wn.copy(s.normal).transformDirection(flowerGroup.matrixWorld);
       const dist = s.frame * (1.12 - 0.2 * smooth(0, 1, local));
       desiredPos.copy(wp).addScaledVector(wn, dist).add(new THREE.Vector3(0, 0.04, 0));
       desiredTarget.copy(wp);
@@ -279,7 +288,7 @@ async function init() {
   let mode = "intro"; // intro | explore
   let start = performance.now();
   let quoteFade = 1;
-  const settledSnap = evaluateTimeline(ROSE_END);
+  const settledSnap = evaluateTimeline(SUNFLOWER_END);
   let focus = null;        // spot currently focused in explore mode
   let flying = false;
   const flyPos = new THREE.Vector3(), flyTarget = new THREE.Vector3();
@@ -339,17 +348,17 @@ async function init() {
   function focusLanguage(langIndex) {
     if (mode !== "explore") enterExplore();
     if (focus) focus.mesh.visible = false;
-    // choose a word on the side of the rose currently facing the camera, for a short flight
-    const local = roseGroup.worldToLocal(camera.position.clone());
+    // choose a word on the side of the sunflower currently facing the camera, for a short flight
+    const local = flowerGroup.worldToLocal(camera.position.clone());
     const wantAz = Math.atan2(local.z, local.x);
     const key = `${langIndex}:${Math.round(wantAz * 2)}`;
     let s = searchCache.get(key);
-    if (!s) { s = makeSpot(data.metadata, roseGroup, langIndex, wantAz); searchCache.set(key, s); }
+    if (!s) { s = makeSpot(data.metadata, flowerGroup, langIndex, wantAz); searchCache.set(key, s); }
     focus = s;
     s.mesh.visible = true;
     s.mesh.material.opacity = 0;
     s.mesh.getWorldPosition(wp);
-    wn.copy(s.normal).transformDirection(roseGroup.matrixWorld);
+    wn.copy(s.normal).transformDirection(flowerGroup.matrixWorld);
     flyTo(wp.clone().addScaledVector(wn, s.frame * 1.05).add(new THREE.Vector3(0, 0.04, 0)), wp.clone());
     ui.results.innerHTML = "";
     ui.q.value = s.lang.name;

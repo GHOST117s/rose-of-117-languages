@@ -46,15 +46,15 @@ const CAMERA_KEYFRAMES: CameraKeyframe[] = [
   // Act 2: stem (00:03 -> 00:05.5) - cranes upward into rising high 3/4 orbital sweep showing stem + leaves cleanly
   { time: 5.5, pos: new THREE.Vector3(2.85, 4.15, 6.15), target: new THREE.Vector3(0.0, -0.35, 0.0) },
 
-  // Act 3a: bloom unfurling (00:05.5 -> 00:09) - elevated 3/4 overhead angle framing the entire petal-by-petal cascade cleanly
+  // Act 3a: bloom unfurling (00:05.5 -> 00:09) - elevated 3/4 overhead angle framing the entire ray-and-disk cascade cleanly
   { time: 8.8, pos: new THREE.Vector3(1.85, 5.25, 4.55), target: new THREE.Vector3(0.0, 0.18, 0.0) },
 
-  // Act 3b: top-down dive into swirling crimson-pink vortex (00:09 -> 00:10.5)
-  { time: 10.3, pos: new THREE.Vector3(-0.28, 3.35, 1.15), target: new THREE.Vector3(0.0, 0.38, 0.0) },
+  // Act 3b: top-down dive into swirling golden disk vortex (00:09 -> 00:10.5)
+  { time: 10.3, pos: new THREE.Vector3(-0.5, 3.0, 2.9), target: new THREE.Vector3(0.0, 0.3, 0.0) },
 
-  // Act 3c: ultra-macro typography showcase gliding across curved petals (00:10.5 -> 00:14.5)
-  { time: 12.2, pos: new THREE.Vector3(-1.45, 1.78, 1.85), target: new THREE.Vector3(0.05, 0.55, 0.15) },
-  { time: 14.3, pos: new THREE.Vector3(0.95, 1.32, 2.15), target: new THREE.Vector3(0.22, 0.58, 0.22) },
+  // Act 3c: ultra-macro typography showcase gliding across curved rays (00:10.5 -> 00:14.5)
+  { time: 12.2, pos: new THREE.Vector3(-1.7, 1.8, 3.2), target: new THREE.Vector3(0.0, 0.35, 0.1) },
+  { time: 14.3, pos: new THREE.Vector3(1.2, 1.45, 3.4), target: new THREE.Vector3(0.1, 0.4, 0.15) },
 
   // Act 3d: underside & calyx reveal (00:14.5 -> 00:17.5)
   { time: 15.8, pos: new THREE.Vector3(2.45, -0.85, 3.55), target: new THREE.Vector3(0.0, -0.15, 0.0) },
@@ -64,7 +64,7 @@ const CAMERA_KEYFRAMES: CameraKeyframe[] = [
   { time: 20.4, pos: new THREE.Vector3(2.45, 3.15, 7.25), target: new THREE.Vector3(0.0, -0.65, 0.0) },
   { time: 23.2, pos: new THREE.Vector3(-0.32, 2.55, 9.15), target: new THREE.Vector3(0.0, -0.85, 0.0) },
 
-  // Act 4: quote settle — elevated 3/4 hero portrait revealing the swirling spiral rose cup, both arched leaves & stem cleanly above quote
+  // Act 4: quote settle — elevated 3/4 hero portrait revealing the swirling spiral sunflower disk, both arched leaves & stem cleanly above quote
   { time: 25.0, pos: new THREE.Vector3(0.0, 2.45, 9.95), target: new THREE.Vector3(0.0, -0.95, 0.0) },
 ];
 
@@ -126,13 +126,13 @@ export function evaluateTimeline(elapsedRaw: number): TimelineSnapshot {
   else if (elapsed >= 3.0) activePhase = 'stem';
 
   // Shader morphing curves
-  // Act 1 (0 -> 4.2s): petals gather from cosmic drift into tight glowing ovoid bud
+  // Act 1 (0 -> 4.2s): words gather from cosmic drift into tight glowing ovoid bud
   const gatherProgress = 0.12 + 0.88 * quintic(elapsed / 4.25);
 
   // Act 2 (2.5 -> 5.5s): emerald stem crystallizes downward + leaves & sepals emerge
   const stemProgress = quintic((elapsed - 2.4) / 3.15);
 
-  // Act 3 (5.35 -> 11.75s): outer-to-inner petal-by-petal outward unfurling
+  // Act 3 (5.35 -> 11.75s): rays unfurl, disk opens rim-to-core
   const bloomProgress = quintic((elapsed - 5.35) / 6.4);
 
   // Macro depth separation peaks during 10.5s -> 14.5s showcase

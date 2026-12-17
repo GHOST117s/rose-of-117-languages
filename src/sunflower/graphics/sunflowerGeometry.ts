@@ -1,0 +1,503 @@
+import * as THREE from 'three';
+import type { PhraseAtlasEntry } from './textAtlas';
+
+export const RAY_INSTANCES = 6500;
+export const DISK_INSTANCES = 12700;
+export const HEAD_INSTANCES = RAY_INSTANCES + DISK_INSTANCES; // 19,200 exact
+export const BRACT_INSTANCES = 650;
+export const STEM_INSTANCES = 1236;
+export const LEAF_INSTANCES = 1100;
+export const BASE_INSTANCES = BRACT_INSTANCES + STEM_INSTANCES + LEAF_INSTANCES; // 2,986 exact
+export const TOTAL_INSTANCES = HEAD_INSTANCES + BASE_INSTANCES; // 22,186 exact
+
+export const PART_HEAD = 0.0;
+export const PART_BRACT = 1.0;
+export const PART_STEM = 2.0;
+export const PART_LEAF = 3.0;
+
+export interface SunflowerInstanceMetadata {
+  languageIndex: number;
+  partType: number;
+  bloomPos: THREE.Vector3;
+}
+
+export interface PackedAttributeBuffers {
+  count: number;
+  uvRect: Float32Array;
+  scatterPosScale: Float32Array;
+  budPosAspect: Float32Array;
+  budRot: Float32Array;
+  bloomPosLayer: Float32Array;
+  bloomRot: Float32Array;
+  colorPart: Float32Array;
+  budColorSeed: Float32Array;
+  timing: Float32Array;
+}
+
+export interface SunflowerGeometryData {
+  base: PackedAttributeBuffers;
+  head: PackedAttributeBuffers;
+  metadata: SunflowerInstanceMetadata[];
+}
+
+function createBufferSet(count: number): PackedAttributeBuffers {
+  return {
+    count,
+    uvRect: new Float32Array(count * 4),
+    scatterPosScale: new Float32Array(count * 4),
+    budPosAspect: new Float32Array(count * 4),
+    budRot: new Float32Array(count * 4),
+    bloomPosLayer: new Float32Array(count * 4),
+    bloomRot: new Float32Array(count * 4),
+    colorPart: new Float32Array(count * 4),
+    budColorSeed: new Float32Array(count * 4),
+    timing: new Float32Array(count * 2),
+  };
+}
+
+function createRng(seed = 137508) {
+  let a = seed >>> 0;
+  return function rand() {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+// Sunflower ray palette: burnt amber base -> gold -> luminous yellow tip
+const C_RAY_BASE = new THREE.Color('#f59e0b');
+const C_RAY_DEEP = new THREE.Color('#d97706');
+const C_RAY_MID = new THREE.Color('#fbbf24');
+const C_RAY_BRIGHT = new THREE.Color('#facc15');
+const C_RAY_TIP = new THREE.Color('#fde047');
+const C_RAY_PALE = new THREE.Color('#fef3c7');
+// Disk floret palette: dark chocolate core -> amber rim -> pollen glints
+const C_DISK_CORE = new THREE.Color('#3a1c05');
+const C_DISK_MID = new THREE.Color('#5d2d0a');
+const C_DISK_OUTER = new THREE.Color('#7c3f0e');
+const C_DISK_RIM = new THREE.Color('#92400e');
+const C_POLLEN = new THREE.Color('#facc15');
+// Early bud palettes: olive-gold rays, olive-brown disk
+const C_BUD_RAY_DEEP = new THREE.Color('#7c5a10');
+const C_BUD_RAY_MID = new THREE.Color('#d97506');
+const C_BUD_RAY_LIGHT = new THREE.Color('#fbbf24');
+const C_BUD_DISK_DEEP = new THREE.Color('#3a2407');
+const C_BUD_DISK_MID = new THREE.Color('#8a5a16');
+// Stem, bract & leaf greens
+const C_GREEN_DEEP = new THREE.Color('#065f46');
+const C_GREEN_EMERALD = new THREE.Color('#10b981');
+const C_GREEN_BRIGHT = new THREE.Color('#34d399');
+const C_GREEN_MINT = new THREE.Color('#6ee7b7');
+const C_GREEN_PALE = new THREE.Color('#a7f3d0');
+
+const HEAD_Y = 0.12;
+const DISK_R = 0.52;
+
+// The whole head nods toward the camera (+Z) as it opens, like a real sunflower.
+function applyHeadTilt(pos: THREE.Vector3, openAmount: number): THREE.Vector3 {
+  const angle = lerp(0.35, 0.98, openAmount);
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+  const dy = pos.y - HEAD_Y;
+  const dz = pos.z;
+  pos.y = HEAD_Y + dy * cosA - dz * sinA;
+  pos.z = dy * sinA + dz * cosA;
+  return pos;
+}
+
+interface RaySpec {
+  index: number;
+  angle: number;
+  baseRadius: number;
+  baseY: number;
+  width: number;
+  height: number;
+  budTilt: number;
+  bloomTilt: number;
+  cupDepth: number;
+  curlBack: number;
+  cornerCurl: number;
+  seed: number;
+  tint: number;
+}
+
+/**
+ * Long flat golden ray petal: pointed tip, gentle cup, tip droops back.
+ * In the bud it wraps the closed head; in bloom it lies flat around the disk.
+ */
+function evalRaySurface(spec: RaySpec, u: number, v: number, openAmount: number, outPos: THREE.Vector3): THREE.Vector3 {
+  const absU = Math.abs(u);
+  const budWidthProfile = Math.sin(clamp(v, 0.04, 0.99) * Math.PI * 0.85) * (1.0 - 0.25 * v);
+  const bloomWidthProfile = Math.pow(Math.max(Math.sin(Math.PI * Math.pow(clamp(v, 0.01, 1.0), 0.8)), 0), 0.75);
+  const widthProfile = lerp(budWidthProfile, bloomWidthProfile, openAmount);
+  const topArch = 1.0 + 0.02 * Math.cos(u * Math.PI);
+  const upperMask = Math.pow(smoothstep(0.55, 1.0, v), 1.5);
+  const cornerMask = smoothstep(0.42, 0.96, absU) * smoothstep(0.58, 0.98, v);
+  const curl = openAmount * (spec.curlBack * upperMask * (0.72 + 0.28 * (1.0 - absU)) + spec.cornerCurl * cornerMask);
+  const ruffle = Math.sin(u * Math.PI * 1.2 + spec.seed * 6.283) * 0.012 * smoothstep(0.6, 1.0, v) * openAmount;
+  const halfW = spec.width * 0.5 * widthProfile * lerp(0.55, 1.0, openAmount);
+  const localX = u * halfW + (spec.seed - 0.5) * 0.03 * Math.sin(v * Math.PI) * openAmount;
+  const cup = -spec.cupDepth * (1.0 - u * u * 0.8) * Math.sin(clamp(v, 0, 1) * Math.PI * 0.9);
+  const budShape = (1.0 - openAmount) * (-Math.pow(v, 1.5) * 0.10 - 0.05 * absU * absU * v);
+  const localY = spec.height * lerp(0.9, 1.0, openAmount) * v * topArch - curl * 0.1;
+  const localZ = cup + curl + ruffle + budShape;
+  const tilt = lerp(spec.budTilt, spec.bloomTilt, openAmount);
+  const cosT = Math.cos(tilt);
+  const sinT = Math.sin(tilt);
+  const tiltedY = localY * cosT - localZ * sinT;
+  const tiltedZ = localY * sinT + localZ * cosT;
+  const radialOffset = lerp(spec.baseRadius * 0.55, spec.baseRadius, openAmount);
+  const cosA = Math.cos(spec.angle);
+  const sinA = Math.sin(spec.angle);
+  outPos.set(localX * cosA + (radialOffset + tiltedZ) * sinA, spec.baseY + tiltedY, -localX * sinA + (radialOffset + tiltedZ) * cosA);
+  return applyHeadTilt(outPos, openAmount);
+}
+
+/** Center disk: bud = packed ovoid dome; bloom = gently domed disk. u = radial fraction, v = theta/2pi. */
+function evalDiskSurface(rFrac: number, theta01: number, openAmount: number, outPos: THREE.Vector3): THREE.Vector3 {
+  const theta = theta01 * Math.PI * 2;
+  const cosT = Math.cos(theta);
+  const sinT = Math.sin(theta);
+  const bloomR = rFrac * DISK_R;
+  const bloomY = HEAD_Y + 0.08 + 0.19 * (1.0 - rFrac * rFrac) - 0.03 * smoothstep(0.85, 1.0, rFrac);
+  const phi = rFrac * 1.25;
+  const budR = 0.3;
+  outPos.set(
+    lerp(budR * Math.sin(phi) * cosT, bloomR * cosT, openAmount),
+    lerp(HEAD_Y + 0.12 + budR * Math.cos(phi), bloomY, openAmount),
+    lerp(budR * Math.sin(phi) * sinT, bloomR * sinT, openAmount)
+  );
+  return applyHeadTilt(outPos, openAmount);
+}
+
+function computeSurfaceFrame(
+  evalFn: (u: number, v: number, target: THREE.Vector3) => THREE.Vector3,
+  u: number, v: number, posOut: THREE.Vector3, quatOut: THREE.Quaternion, flipTangentOrder = false
+) {
+  const eps = 0.004;
+  const p = evalFn(u, v, posOut);
+  const pu = evalFn(u + eps, v, new THREE.Vector3());
+  const pv = evalFn(u, v + eps, new THREE.Vector3());
+  const tangentU = pu.sub(p);
+  const tangentV = pv.sub(p);
+  if (tangentU.lengthSq() < 1e-9) tangentU.set(1, 0, 0);
+  if (tangentV.lengthSq() < 1e-9) tangentV.set(0, 1, 0);
+  tangentU.normalize();
+  tangentV.normalize();
+  const normal = new THREE.Vector3().crossVectors(tangentU, tangentV).normalize();
+  const primaryX = flipTangentOrder ? tangentV : tangentU;
+  const orthoY = new THREE.Vector3().crossVectors(normal, primaryX).normalize();
+  quatOut.setFromRotationMatrix(new THREE.Matrix4().makeBasis(primaryX, orthoY, normal));
+}
+
+export function createStemCurve(): THREE.CatmullRomCurve3 {
+  return new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.0, -0.24, 0.0),
+    new THREE.Vector3(0.04, -0.88, 0.03),
+    new THREE.Vector3(-0.10, -1.65, 0.07),
+    new THREE.Vector3(-0.05, -2.48, -0.02),
+    new THREE.Vector3(0.10, -3.32, -0.06),
+  ]);
+}
+
+function evalLeafSurface(side: 1 | -1, attachPoint: THREE.Vector3, u: number, v: number, openAmount: number, outPos: THREE.Vector3): THREE.Vector3 {
+  const widthProfile = Math.sin(Math.pow(clamp(v, 0.01, 1.0), 0.78) * Math.PI) * (1.0 - 0.16 * v);
+  const serration = 1.0 + 0.05 * Math.sin(v * 28.0) * smoothstep(0.15, 0.9, v);
+  const localX = u * 0.72 * widthProfile * serration * (0.2 + 0.8 * openAmount);
+  const droop = -0.36 * Math.pow(v, 1.95) + 0.18 * Math.sin(v * Math.PI);
+  const midribFold = Math.abs(u) * 0.11 * widthProfile;
+  const wave = Math.sin(u * Math.PI * 1.4 + v * 3.5) * 0.02 * smoothstep(0.2, 1.0, v);
+  const localY = droop + midribFold + wave;
+  const localZ = localX;
+  const yaw = side === 1 ? -0.42 : Math.PI - 0.62;
+  const pitch = lerp(-1.05, 0.28, openAmount);
+  const cosP = Math.cos(pitch);
+  const sinP = Math.sin(pitch);
+  const px0 = v * 1.52 * cosP - localY * sinP;
+  const py0 = v * 1.52 * sinP + localY * cosP;
+  const roll = side * 0.16;
+  const cosR = Math.cos(roll);
+  const sinR = Math.sin(roll);
+  const ry = py0 * cosR - localZ * sinR;
+  const rz = py0 * sinR + localZ * cosR;
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+  outPos.set(attachPoint.x + px0 * cosY + rz * sinY, attachPoint.y + ry, attachPoint.z - px0 * sinY + rz * cosY);
+  return outPos;
+}
+
+function evalBractSurface(bractIndex: number, u: number, v: number, openAmount: number, outPos: THREE.Vector3): THREE.Vector3 {
+  const angle = (bractIndex / 13) * Math.PI * 2 + 0.25;
+  const widthProfile = Math.pow(1.0 - v, 0.72) * Math.sin(clamp(v * 0.85 + 0.15, 0, 1) * Math.PI);
+  const halfW = 0.2 * widthProfile + 0.015 * (1.0 - v);
+  const tilt = lerp(0.28, 1.9, openAmount);
+  const curve = lerp(-0.22 * v * v, 0.22 * Math.sin(v * Math.PI) - 0.25 * v * v * v, openAmount);
+  const localY = v * 0.62;
+  const localZ = curve - (1.0 - u * u) * 0.04;
+  const cosT = Math.cos(tilt);
+  const sinT = Math.sin(tilt);
+  const pz = lerp(0.26, 0.24, openAmount) + (localY * sinT + localZ * cosT);
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+  outPos.set(u * halfW * cosA + pz * sinA, -0.24 + (localY * cosT - localZ * sinT), -u * halfW * sinA + pz * cosA);
+  return outPos;
+}
+
+export function buildSunflowerGeometryBuffers(atlasEntries: PhraseAtlasEntry[]): SunflowerGeometryData {
+  const rand = createRng(22186);
+  const numLangs = atlasEntries.length;
+  const base = createBufferSet(BASE_INSTANCES);
+  const head = createBufferSet(HEAD_INSTANCES);
+  const metadata: SunflowerInstanceMetadata[] = new Array(TOTAL_INSTANCES);
+  let basePtr = 0;
+  let headPtr = 0;
+  let metaPtr = 0;
+  const tmpBudPos = new THREE.Vector3();
+  const tmpBloomPos = new THREE.Vector3();
+  const tmpBudQuat = new THREE.Quaternion();
+  const tmpBloomQuat = new THREE.Quaternion();
+  const tmpColor = new THREE.Color();
+  const tmpBudCol = new THREE.Color();
+  const pickLanguage = (idx: number): PhraseAtlasEntry => atlasEntries[(idx * 73 + Math.floor(rand() * 19)) % numLangs];
+
+  const writeToSet = (
+    buf: PackedAttributeBuffers, idx: number, entry: PhraseAtlasEntry, qScale: number,
+    pBud: THREE.Vector3, qBud: THREE.Quaternion, pBloom: THREE.Vector3, qBloom: THREE.Quaternion,
+    colMature: THREE.Color, colBud: THREE.Color, layerN: number, gDelay: number, bDelay: number, pType: number
+  ) => {
+    buf.uvRect[idx * 4] = entry.uvRect[0];
+    buf.uvRect[idx * 4 + 1] = entry.uvRect[1];
+    buf.uvRect[idx * 4 + 2] = entry.uvRect[2];
+    buf.uvRect[idx * 4 + 3] = entry.uvRect[3];
+    if (rand() < 0.055) {
+      const side = rand() < 0.5 ? -1 : 1;
+      buf.scatterPosScale[idx * 4] = side * lerp(3.2, 11.2, rand());
+      buf.scatterPosScale[idx * 4 + 1] = lerp(-2.2, 2.8, rand());
+      buf.scatterPosScale[idx * 4 + 2] = lerp(3.4, 5.8, rand());
+    } else {
+      const angle = Math.atan2(pBud.z, pBud.x) + (rand() - 0.5) * 2.4;
+      const radius = lerp(4.0, 15.5, Math.pow(rand(), 0.72));
+      buf.scatterPosScale[idx * 4] = Math.cos(angle) * radius * 1.35 + (rand() - 0.5) * 2.8;
+      buf.scatterPosScale[idx * 4 + 1] = pBud.y * 0.7 + (rand() - 0.5) * (pType === PART_HEAD ? 4.8 : 5.5) + (pType === PART_HEAD ? 0.35 : -0.8);
+      buf.scatterPosScale[idx * 4 + 2] = Math.sin(angle) * radius * 0.95;
+    }
+    buf.scatterPosScale[idx * 4 + 3] = qScale;
+    buf.budPosAspect[idx * 4] = pBud.x;
+    buf.budPosAspect[idx * 4 + 1] = pBud.y;
+    buf.budPosAspect[idx * 4 + 2] = pBud.z;
+    buf.budPosAspect[idx * 4 + 3] = entry.aspect;
+    buf.budRot[idx * 4] = qBud.x;
+    buf.budRot[idx * 4 + 1] = qBud.y;
+    buf.budRot[idx * 4 + 2] = qBud.z;
+    buf.budRot[idx * 4 + 3] = qBud.w;
+    buf.bloomPosLayer[idx * 4] = pBloom.x;
+    buf.bloomPosLayer[idx * 4 + 1] = pBloom.y;
+    buf.bloomPosLayer[idx * 4 + 2] = pBloom.z;
+    buf.bloomPosLayer[idx * 4 + 3] = layerN;
+    buf.bloomRot[idx * 4] = qBloom.x;
+    buf.bloomRot[idx * 4 + 1] = qBloom.y;
+    buf.bloomRot[idx * 4 + 2] = qBloom.z;
+    buf.bloomRot[idx * 4 + 3] = qBloom.w;
+    buf.colorPart[idx * 4] = colMature.r;
+    buf.colorPart[idx * 4 + 1] = colMature.g;
+    buf.colorPart[idx * 4 + 2] = colMature.b;
+    buf.colorPart[idx * 4 + 3] = pType;
+    buf.budColorSeed[idx * 4] = colBud.r;
+    buf.budColorSeed[idx * 4 + 1] = colBud.g;
+    buf.budColorSeed[idx * 4 + 2] = colBud.b;
+    buf.budColorSeed[idx * 4 + 3] = rand();
+    buf.timing[idx * 2] = gDelay;
+    buf.timing[idx * 2 + 1] = bDelay;
+    metadata[metaPtr++] = { languageIndex: entry.index, partType: pType, bloomPos: pBloom.clone() };
+  };
+
+  // 1. 34 GOLDEN RAY PETALS (6,500 instances)
+  const NUM_RAYS = 34;
+  const raySpecs: RaySpec[] = [];
+  const rayWeights: number[] = [];
+  for (let i = 0; i < NUM_RAYS; i++) {
+    const spec: RaySpec = {
+      index: i,
+      angle: (i / NUM_RAYS) * Math.PI * 2 + (rand() - 0.5) * 0.04,
+      baseRadius: lerp(0.42, 0.47, rand()),
+      baseY: HEAD_Y + 0.01 + (rand() - 0.5) * 0.03,
+      width: lerp(0.34, 0.42, rand()),
+      height: lerp(0.95, 1.15, i % 2 === 0 ? rand() * 0.5 + 0.5 : rand() * 0.5),
+      budTilt: 0.10 + rand() * 0.08,
+      bloomTilt: lerp(1.25, 1.5, rand()),
+      cupDepth: lerp(0.03, 0.06, rand()),
+      curlBack: lerp(0.04, 0.22, rand()),
+      cornerCurl: lerp(0.02, 0.08, rand()),
+      seed: rand(),
+      tint: rand(),
+    };
+    raySpecs.push(spec);
+    rayWeights.push(spec.width * spec.height);
+  }
+  const totalRayWeight = rayWeights.reduce((a, b) => a + b, 0);
+  const rayCounts = rayWeights.map((w) => Math.floor((w / totalRayWeight) * RAY_INSTANCES));
+  let rayRemainder = RAY_INSTANCES - rayCounts.reduce((a, b) => a + b, 0);
+  for (let i = NUM_RAYS - 1; rayRemainder > 0; i = (i - 1 + NUM_RAYS) % NUM_RAYS) { rayCounts[i]++; rayRemainder--; }
+
+  for (let rIdx = 0; rIdx < NUM_RAYS; rIdx++) {
+    const spec = raySpecs[rIdx];
+    const count = rayCounts[rIdx];
+    const rimCount = Math.max(12, Math.round(count * 0.2));
+    const bodyCount = count - rimCount;
+    const rayDelay = 0.02 + spec.seed * 0.1;
+    const addRayInstance = (u: number, v: number, isRim: boolean) => {
+      const entry = pickLanguage(headPtr);
+      computeSurfaceFrame((uu, vv, out) => evalRaySurface(spec, uu, vv, 0.0, out), u, v, tmpBudPos, tmpBudQuat);
+      computeSurfaceFrame((uu, vv, out) => evalRaySurface(spec, uu, vv, 1.0, out), u, v, tmpBloomPos, tmpBloomQuat);
+      const vGrad = smoothstep(0.05, 0.55, v);
+      const tipGrad = smoothstep(0.55, 1.0, v);
+      tmpColor.copy(C_RAY_BASE).lerp(C_RAY_DEEP, spec.tint * 0.5).lerp(C_RAY_MID, vGrad * 0.85)
+        .lerp(C_RAY_BRIGHT, smoothstep(0.35, 0.8, v) * 0.7).lerp(C_RAY_TIP, tipGrad * 0.55);
+      if (isRim) tmpColor.lerp(C_RAY_PALE, 0.25);
+      tmpBudCol.copy(C_BUD_RAY_DEEP).lerp(C_BUD_RAY_MID, 0.25 + 0.65 * vGrad).lerp(C_BUD_RAY_LIGHT, isRim ? 0.45 : tipGrad * 0.35);
+      const tipShrink = 0.35 + 0.65 * Math.sin(Math.PI * Math.pow(clamp(v, 0.02, 0.98), 0.7));
+      const baseQScale = (isRim ? lerp(0.024, 0.032, rand()) : lerp(0.03, 0.04, rand())) * tipShrink;
+      writeToSet(head, headPtr++, entry, baseQScale, tmpBudPos, tmpBudQuat, tmpBloomPos, tmpBloomQuat,
+        tmpColor, tmpBudCol, 0.85, clamp(lerp(0.06, 0.76, Math.pow(rand(), 0.9)), 0, 0.85), rayDelay, PART_HEAD);
+    };
+    for (let k = 0; k < rimCount; k++) {
+      const frac = (k + 0.5) / rimCount;
+      if (frac < 0.68) {
+        addRayInstance(clamp(lerp(-0.95, 0.95, frac / 0.68) + (rand() - 0.5) * 0.02, -0.96, 0.96), lerp(0.92, 0.985, rand()), true);
+      } else {
+        const side = k % 2 === 0 ? -1 : 1;
+        addRayInstance(side * lerp(0.87, 0.95, rand()), clamp(0.35 + ((frac - 0.68) / 0.32) * 0.59, 0.35, 0.94), true);
+      }
+    }
+    const numRows = Math.max(9, Math.round(Math.sqrt(bodyCount * 0.82)));
+    let placedBody = 0;
+    for (let r = 0; r < numRows && placedBody < bodyCount; r++) {
+      const remainingRows = numRows - r;
+      const remainingCount = bodyCount - placedBody;
+      const rowV = (r + 0.5) / numRows;
+      const rowWeight = 0.45 + 0.55 * Math.sin(clamp(rowV, 0.05, 0.95) * Math.PI * 0.78);
+      const avgPerRow = remainingCount / remainingRows;
+      const cols = r === numRows - 1 ? remainingCount : Math.max(2, Math.min(remainingCount - (remainingRows - 1) * 2, Math.round(avgPerRow * (0.75 + 0.45 * rowWeight))));
+      for (let c = 0; c < cols && placedBody < bodyCount; c++) {
+        const uFrac = cols === 1 ? 0.5 : (c + 0.5) / cols;
+        const u = clamp((uFrac * 2 - 1) * 0.90 + (rand() - 0.5) * 0.06, -0.94, 0.94);
+        const colStagger = ((c % 2) * 0.45 - 0.22 + (rand() - 0.5) * 0.65) / numRows;
+        addRayInstance(u, clamp(rowV * 0.92 + 0.04 + colStagger, 0.04, 0.93), false);
+        placedBody++;
+      }
+    }
+  }
+
+  // 2. CENTER DISK — Fibonacci phyllotaxis (12,700 instances, golden angle)
+  const GOLDEN_ANGLE = 137.50776405 * (Math.PI / 180);
+  for (let i = 0; i < DISK_INSTANCES; i++) {
+    const rFrac = clamp(Math.sqrt((i + 0.5 + (rand() - 0.5) * 0.7) / DISK_INSTANCES), 0.003, 0.995);
+    const theta01 = (((i * GOLDEN_ANGLE) / (Math.PI * 2)) % 1 + 1) % 1;
+    const entry = pickLanguage(headPtr);
+    computeSurfaceFrame((uu, vv, out) => evalDiskSurface(uu, vv, 0.0, out), rFrac, theta01, tmpBudPos, tmpBudQuat);
+    computeSurfaceFrame((uu, vv, out) => evalDiskSurface(uu, vv, 1.0, out), rFrac, theta01, tmpBloomPos, tmpBloomQuat);
+    tmpColor.copy(C_DISK_CORE).lerp(C_DISK_MID, smoothstep(0.1, 0.55, rFrac))
+      .lerp(C_DISK_OUTER, smoothstep(0.55, 0.85, rFrac)).lerp(C_DISK_RIM, smoothstep(0.85, 1.0, rFrac) * 0.8);
+    if (rFrac > 0.7 && rand() < 0.3) tmpColor.lerp(C_POLLEN, 0.5);
+    else if (rand() < 0.08) tmpColor.lerp(C_DISK_OUTER, 0.5);
+    tmpBudCol.copy(C_BUD_DISK_DEEP).lerp(C_BUD_DISK_MID, smoothstep(0.2, 0.9, rFrac))
+      .lerp(C_BUD_RAY_LIGHT, smoothstep(0.85, 1.0, rFrac) * 0.4);
+    const qScale = lerp(0.02, 0.04, Math.pow(rFrac, 0.7)) * (0.9 + 0.2 * rand());
+    writeToSet(head, headPtr++, entry, qScale, tmpBudPos, tmpBudQuat, tmpBloomPos, tmpBloomQuat,
+      tmpColor, tmpBudCol, 0.15 + 0.55 * rFrac, clamp(rand() * 0.5 + (1.0 - rFrac) * 0.25, 0, 0.85),
+      0.12 + (1.0 - rFrac) * 0.55, PART_HEAD);
+  }
+
+  // 3. THIRTEEN INVOLUCRE BRACTS (650 instances = 13 x 50)
+  const perBract = BRACT_INSTANCES / 13;
+  for (let s = 0; s < 13; s++) {
+    for (let i = 0; i < perBract; i++) {
+      const v = clamp((i + rand()) / perBract, 0.04, 0.98);
+      const u = clamp((rand() * 2 - 1) * 0.92, -0.94, 0.94);
+      const entry = pickLanguage(basePtr);
+      computeSurfaceFrame((uu, vv, out) => evalBractSurface(s, uu, vv, 0.0, out), u, v, tmpBudPos, tmpBudQuat, true);
+      computeSurfaceFrame((uu, vv, out) => evalBractSurface(s, uu, vv, 1.0, out), u, v, tmpBloomPos, tmpBloomQuat, true);
+      tmpColor.copy(C_GREEN_DEEP).lerp(C_GREEN_EMERALD, 0.35 + 0.65 * smoothstep(0.0, 0.45, v))
+        .lerp(C_GREEN_BRIGHT, 0.25 + 0.45 * v).lerp(C_GREEN_MINT, smoothstep(0.6, 1.0, v) * 0.58);
+      tmpBudCol.copy(C_GREEN_EMERALD).lerp(C_GREEN_BRIGHT, v * 0.6);
+      writeToSet(base, basePtr++, entry, lerp(0.034, 0.024, v) * (0.86 + 0.25 * rand()), tmpBudPos, tmpBudQuat,
+        tmpBloomPos, tmpBloomQuat, tmpColor, tmpBudCol, 0.95, lerp(0.55, 0.85, v * 0.6 + rand() * 0.4), 0.08 + v * 0.14, PART_BRACT);
+    }
+  }
+
+  // 4. CURVED S-STEM (1,236 instances)
+  const stemCurve = createStemCurve();
+  const stemRingRows = 103;
+  const stemRingCols = 12;
+  for (let r = 0; r < stemRingRows; r++) {
+    const tStem = (r + 0.5) / stemRingRows;
+    const center = stemCurve.getPoint(tStem);
+    const tangent = stemCurve.getTangent(tStem).normalize();
+    const binormal = new THREE.Vector3().crossVectors(tangent, new THREE.Vector3(0, 0, 1)).normalize();
+    const normalBase = new THREE.Vector3().crossVectors(binormal, tangent).normalize();
+    const receptacleBulge = 0.07 * Math.exp(-Math.pow((tStem - 0.04) / 0.045, 2));
+    const radius = lerp(0.088, 0.062, tStem) + receptacleBulge;
+    for (let c = 0; c < stemRingCols; c++) {
+      const theta = ((c + (r % 2) * 0.5) / stemRingCols) * Math.PI * 2 + tStem * 4.2 + (rand() - 0.5) * 0.14;
+      const radialDir = new THREE.Vector3().addScaledVector(normalBase, Math.cos(theta)).addScaledVector(binormal, Math.sin(theta)).normalize();
+      tmpBloomPos.copy(center).addScaledVector(radialDir, radius);
+      const circDir = new THREE.Vector3().crossVectors(radialDir, tangent).normalize();
+      const upDir = new THREE.Vector3().crossVectors(radialDir, circDir).normalize();
+      tmpBloomQuat.setFromRotationMatrix(new THREE.Matrix4().makeBasis(circDir, upDir, radialDir));
+      tmpBudPos.set(radialDir.x * 0.06, -0.16 - tStem * 0.25, radialDir.z * 0.06);
+      tmpBudQuat.copy(tmpBloomQuat);
+      tmpColor.copy(C_GREEN_EMERALD)
+        .lerp(C_GREEN_BRIGHT, 0.35 + 0.45 * (Math.sin(theta * 2.0 + tStem * 6.0) * 0.5 + 0.35))
+        .lerp(C_GREEN_MINT, (1.0 - tStem) * 0.32 + rand() * 0.16);
+      tmpBudCol.copy(tmpColor).lerp(C_GREEN_MINT, 0.3);
+      writeToSet(base, basePtr++, pickLanguage(basePtr), lerp(0.036, 0.029, tStem) * (0.9 + 0.22 * rand()), tmpBudPos, tmpBudQuat,
+        tmpBloomPos, tmpBloomQuat, tmpColor, tmpBudCol, 1.0,
+        clamp(0.45 + tStem * 0.45 + (rand() - 0.5) * 0.06, 0.35, 0.96), tStem * 0.25, PART_STEM);
+    }
+  }
+
+  // 5. TWO GRACEFUL ARCHED LEAVES (1,100 instances = 2 x 550)
+  const perLeaf = LEAF_INSTANCES / 2;
+  const leafConfigs: Array<{ side: 1 | -1; stemT: number }> = [
+    { side: 1, stemT: 0.36 },
+    { side: -1, stemT: 0.60 },
+  ];
+  for (const cfg of leafConfigs) {
+    const attach = stemCurve.getPoint(cfg.stemT);
+    const cols = 11;
+    const rowsPerLane = perLeaf / cols;
+    for (let c = 0; c < cols; c++) {
+      const laneU = ((c + 0.5) / cols) * 2 - 1;
+      const isEdgeOrMidrib = c === 0 || c === cols - 1 || c === Math.floor(cols / 2);
+      for (let r = 0; r < rowsPerLane; r++) {
+        const v = clamp((r + (c % 2) * 0.5 + (rand() - 0.5) * 0.5) / rowsPerLane, 0.03, 0.98);
+        const u = clamp(laneU + (rand() - 0.5) * (isEdgeOrMidrib ? 0.5 / cols : 1.5 / cols), -0.96, 0.96);
+        const entry = pickLanguage(basePtr);
+        computeSurfaceFrame((uu, vv, out) => evalLeafSurface(cfg.side, attach, uu, vv, 0.0, out), u, v, tmpBudPos, tmpBudQuat, true);
+        computeSurfaceFrame((uu, vv, out) => evalLeafSurface(cfg.side, attach, uu, vv, 1.0, out), u, v, tmpBloomPos, tmpBloomQuat, true);
+        const veinFactor = Math.exp(-Math.abs(u) * 3.5) * 0.5 + smoothstep(0.55, 1.0, v) * 0.5;
+        tmpColor.copy(C_GREEN_EMERALD).lerp(C_GREEN_BRIGHT, 0.42 + 0.35 * v)
+          .lerp(C_GREEN_MINT, veinFactor * 0.65).lerp(C_GREEN_PALE, isEdgeOrMidrib ? 0.55 : smoothstep(0.72, 1.0, v) * 0.4);
+        tmpBudCol.copy(tmpColor).lerp(C_GREEN_BRIGHT, 0.3);
+        writeToSet(base, basePtr++, entry, lerp(0.035, 0.025, v * 0.65) * (0.88 + 0.24 * rand()), tmpBudPos, tmpBudQuat,
+          tmpBloomPos, tmpBloomQuat, tmpColor, tmpBudCol, 1.0,
+          clamp(0.58 + cfg.stemT * 0.28 + v * 0.14, 0.5, 0.98), clamp(0.08 + cfg.stemT * 0.18 + v * 0.22, 0.05, 0.55), PART_LEAF);
+      }
+    }
+  }
+
+  return { base, head, metadata };
+}

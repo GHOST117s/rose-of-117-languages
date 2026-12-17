@@ -1,8 +1,9 @@
 {
-  "name": "rose-of-117-languages",
+  "name": "sunflower-of-117-languages",
   "private": true,
   "version": "1.0.0",
-  "description": "A 3D rose made of 22,186 \"I love you\" phrases in 117 languages, by CodeSmash.",
+  "description": "A 3D sunflower made of 22,186 \"I love you\" phrases in 117 languages, by Sidharth Kumar Samal.",
+  "author": "Sidharth Kumar Samal",
   "license": "MIT",
   "type": "module",
   "scripts": {

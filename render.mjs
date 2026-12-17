@@ -1,5 +1,5 @@
 // Renders the reel to MP4 (1080x1920, 30fps) by stepping the page frame by frame.
-//   node render.mjs                      -> out/rose-117-languages.mp4
+//   node render.mjs                      -> out/sunflower-117-languages.mp4
 //   node render.mjs --stills 2,8,13,24   -> out/still_<t>.png (quick checks)
 import { createServer } from "vite";
 import puppeteer from "puppeteer-core";
@@ -14,8 +14,10 @@ const OUT = "out";
 mkdirSync(OUT, { recursive: true });
 
 const CHROME = [
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
   "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "/usr/bin/google-chrome",
 ].find((p) => existsSync(p));
 
 const server = await createServer({ server: { port: 5199, strictPort: false }, logLevel: "error" });
@@ -25,7 +27,7 @@ const url = server.resolvedUrls.local[0] + "?render";
 const browser = await puppeteer.launch({
   executablePath: CHROME,
   headless: "new",
-  args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--enable-webgl", "--hide-scrollbars"],
+  args: [process.platform === "darwin" ? "--use-angle=metal" : "--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--enable-webgl", "--hide-scrollbars"],
 });
 const page = await browser.newPage();
 page.on("console", (m) => { if (m.type() === "error") console.log("[page]", m.text()); });
@@ -54,7 +56,7 @@ if (stillsArg) {
 } else {
   const duration = await page.evaluate(() => window.DURATION);
   const total = Math.round(duration * FPS);
-  const outFile = `${OUT}/rose-117-languages.mp4`;
+  const outFile = `${OUT}/sunflower-117-languages.mp4`;
   const ff = spawn("ffmpeg", [
     "-y", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "mjpeg", "-i", "-",
     "-vf", "scale=out_range=tv:out_color_matrix=bt709,format=yuv420p", "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",

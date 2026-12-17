@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export const ROSE_VERTEX_SHADER = /* glsl */ `
+export const SUNFLOWER_VERTEX_SHADER = /* glsl */ `
   attribute vec4 aUvRect;
   attribute vec4 aScatterPosScale;
   attribute vec4 aBudPosAspect;
@@ -76,18 +76,18 @@ export const ROSE_VERTEX_SHADER = /* glsl */ `
     vLayerIndex = aLayerIndex;
     vPartType = aPartType;
 
-    bool isPetal = aPartType < 0.5;
-    bool isSepal = abs(aPartType - 1.0) < 0.2;
+    bool isHead = aPartType < 0.5;
+    bool isBract = abs(aPartType - 1.0) < 0.2;
     bool isLeaf = aPartType > 2.5;
 
     float gatherT = 1.0;
     float bloomT = 0.0;
 
-    if (isPetal) {
+    if (isHead) {
       gatherT = quintic((uGatherProgress - aGatherDelay * 0.72) / 0.28);
-      // Cohesive petal-by-petal cascade: each petal moves as one living unit over a crisp 0.22 window
+      // Rays open as one living unit over a crisp 0.22 window; disk florets cascade rim-to-core via their own delays
       bloomT = quintic((uBloomProgress - aBloomDelay) / 0.22);
-    } else if (isSepal) {
+    } else if (isBract) {
       gatherT = quintic((uStemProgress - (aGatherDelay - 0.45) * 0.85) / 0.45);
       bloomT = quintic((uBloomProgress - aBloomDelay * 0.45) / 0.55);
     } else if (isLeaf) {
@@ -103,7 +103,7 @@ export const ROSE_VERTEX_SHADER = /* glsl */ `
     vec3 targetPos = mix(aBudPos, aBloomPos, bloomT);
     vec4 targetQuat = slerpQuat(aBudRot, aBloomRot, bloomT);
 
-    if (isPetal) {
+    if (isHead) {
       vec3 radDir = normalize(vec3(aBloomPos.x, 0.0, aBloomPos.z) + vec3(0.0001, 0.0, 0.0001));
       float arc = sin(bloomT * 3.14159265) * 0.10 * (0.25 + 0.75 * aLayerIndex);
       float lift = sin(bloomT * 3.14159265) * 0.16 * aLayerIndex;
@@ -119,7 +119,7 @@ export const ROSE_VERTEX_SHADER = /* glsl */ `
       aScatterPos.x * sS + aScatterPos.z * cS
     );
 
-    if (!isPetal && !isSepal && !isLeaf) {
+    if (!isHead && !isBract && !isLeaf) {
       swirledScatter = mix(aBudPos, aScatterPos * 0.25 + vec3(0.0, -0.25, 0.0), 0.32);
     }
 
@@ -129,7 +129,7 @@ export const ROSE_VERTEX_SHADER = /* glsl */ `
     vec4 quat = slerpQuat(scatterQuat, targetQuat, smoothstep(0.18, 0.95, gatherT));
 
     float liveAmp = smoothstep(0.4, 1.0, gatherT);
-    if (isPetal) {
+    if (isHead) {
       float breath = sin(uTime * 1.15 + aLayerIndex * 3.2 + aSeed * 4.0) * 0.012 * (0.25 + 0.75 * bloomT);
       vec3 outDir = normalize(vec3(pos.x, 0.15, pos.z) + vec3(0.0001));
       pos += outDir * breath * liveAmp;
@@ -143,7 +143,7 @@ export const ROSE_VERTEX_SHADER = /* glsl */ `
     }
 
     // Gentle foreground scale boost during cosmic gather (restrained so center never blobs)
-    float scatterScaleBoost = isPetal ? mix(1.45, 1.0, gatherT) : mix(0.65, 1.0, gatherT);
+    float scatterScaleBoost = isHead ? mix(1.45, 1.0, gatherT) : mix(0.65, 1.0, gatherT);
     float qH = aQuadScale * scatterScaleBoost;
     float qW = qH * aAspect;
 
@@ -157,7 +157,7 @@ export const ROSE_VERTEX_SHADER = /* glsl */ `
     vWorldPos = worldPos.xyz;
     vWorldNormal = normalize(mat3(modelMatrix) * localNormal);
 
-    if (isPetal) {
+    if (isHead) {
       vAlpha = smoothstep(0.0, 0.18, gatherT) * mix(0.72, 1.0, gatherT);
     } else {
       vAlpha = smoothstep(0.02, 0.35, gatherT);
@@ -167,7 +167,7 @@ export const ROSE_VERTEX_SHADER = /* glsl */ `
   }
 `;
 
-export const ROSE_FRAGMENT_SHADER = /* glsl */ `
+export const SUNFLOWER_FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D uAtlas;
   uniform float uBloomProgress;
   uniform float uMacroDim;
@@ -185,7 +185,7 @@ export const ROSE_FRAGMENT_SHADER = /* glsl */ `
   varying float vGatherFactor;
 
   void main() {
-    // Un-mirror backfaces so underside petals & stems always read left-to-right
+    // Un-mirror backfaces so underside head & stems always read left-to-right
     vec2 sampleUv = gl_FrontFacing ? vUv : vUvFlip;
     float mask = texture2D(uAtlas, sampleUv).a;
     if (mask < 0.22 || vAlpha < 0.02) discard;
@@ -194,17 +194,17 @@ export const ROSE_FRAGMENT_SHADER = /* glsl */ `
     float ndotv = abs(dot(normalize(vWorldNormal), viewDir));
     float fresnel = pow(1.0 - ndotv, 1.85);
 
-    bool isPetal = vPartType < 0.5;
+    bool isHead = vPartType < 0.5;
     vec3 baseCol = vColor;
 
-    if (isPetal) {
+    if (isHead) {
       float matureBlend = smoothstep(0.08, 0.72, uBloomProgress);
       baseCol = mix(vBudColor, vColor, matureBlend);
 
-      // Preserve rich glowing crimson spiral heart -> luminous blush on outer petals
+      // Preserve the dark disk heart -> luminous golden rays
       float coreDepth = mix(0.92, 1.06, smoothstep(0.0, 0.88, vLayerIndex));
       baseCol *= coreDepth;
-      baseCol += vec3(0.16, 0.09, 0.12) * fresnel * (0.4 + 0.6 * vLayerIndex);
+      baseCol += vec3(0.20, 0.13, 0.02) * fresnel * (0.4 + 0.6 * vLayerIndex);
     } else {
       baseCol = baseCol * 1.38 + vec3(0.08, 0.24, 0.17) * fresnel;
     }
@@ -219,14 +219,14 @@ export const ROSE_FRAGMENT_SHADER = /* glsl */ `
 
     // Soft anti-aliased stroke coverage while writing depth cleanly
     float strokeAlpha = smoothstep(0.22, 0.72, mask);
-    float outAlpha = strokeAlpha * vAlpha * (isPetal ? 0.92 : 0.95);
+    float outAlpha = strokeAlpha * vAlpha * (isHead ? 0.92 : 0.95);
     if (outAlpha < 0.02) discard;
 
     gl_FragColor = vec4(finalCol, outAlpha);
   }
 `;
 
-export function createRoseMaterial(atlasTexture: THREE.Texture): THREE.ShaderMaterial {
+export function createSunflowerMaterial(atlasTexture: THREE.Texture): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
       uAtlas: { value: atlasTexture },
@@ -236,8 +236,8 @@ export function createRoseMaterial(atlasTexture: THREE.Texture): THREE.ShaderMat
       uBloomProgress: { value: 0 },
       uMacroDim: { value: 0 },
     },
-    vertexShader: ROSE_VERTEX_SHADER,
-    fragmentShader: ROSE_FRAGMENT_SHADER,
+    vertexShader: SUNFLOWER_VERTEX_SHADER,
+    fragmentShader: SUNFLOWER_FRAGMENT_SHADER,
     transparent: true,
     depthWrite: true,
     depthTest: true,

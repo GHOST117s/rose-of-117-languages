@@ -1,4 +1,4 @@
-import { LANGUAGES } from "./rose/data/languages";
+import { LANGUAGES } from "./sunflower/data/languages";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -18,15 +18,15 @@ export function buildLog(spots, spotStart, spotDur, finalAt) {
     L.push([t, `<span class="ok">+</span> ${esc(pad(l.name.toLowerCase(), 16))} <span class="n">${esc(l.phrase)}</span>`]);
   });
   L.push([3.0, `<span class="k">stem</span>  growing 1,236 words downward`]);
-  L.push([5.5, `<span class="k">bloom</span> unfurling 19,200 petal words`]);
-  L.push([8.0, `<span class="d">▸</span> petals open · outer → inner`]);
+  L.push([5.5, `<span class="k">bloom</span> unfurling 6,500 golden ray words`]);
+  L.push([8.0, `<span class="d">▸</span> disk spirals open · rim → core`]);
   L.push([10.5, `<span class="d">▸</span> macro pass · depth focus on`]);
-  L.push([14.5, `<span class="d">▸</span> underside · sepals + calyx`]);
+  L.push([14.5, `<span class="d">▸</span> underside · bracts + calyx`]);
   L.push([17.0, `<span class="d">▸</span> orbit · hero portrait`]);
   spots.forEach((s, i) => {
     L.push([spotStart + i * spotDur, `<span class="k">read</span>  ${esc(pad(s.name.toLowerCase(), 10))} → <span class="n">${esc(s.phrase)}</span>`]);
   });
-  L.push([finalAt, `<span class="ok">✓</span> 22,186 phrases · 117 languages · 1 rose`]);
+  L.push([finalAt, `<span class="ok">✓</span> 22,186 phrases · 117 languages · 1 sunflower`]);
   L.push([finalAt + 0.9, `<span class="k">love</span>  no translation needed`]);
   LOG = L.sort((a, b) => a[0] - b[0]);
 }
