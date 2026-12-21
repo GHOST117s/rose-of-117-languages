@@ -29,7 +29,7 @@ export function buildLog(spots, spotStart, spotDur, finalAt, flower = { label: "
     L.push([spotStart + i * spotDur, `<span class="k">read</span>  ${esc(pad(s.name.toLowerCase(), 10))} → <span class="n">${esc(s.phrase)}</span>`]);
   });
   L.push([finalAt, `<span class="ok">✓</span> 22,186 phrases · 117 languages · 1 ${flower.label.toLowerCase()}${flower.arrange && flower.arrange !== "single" ? ` · ${flower.arrange} of 10` : ""}`]);
-  L.push([finalAt + 0.9, `<span class="k">sorry</span>  no translation needed`]);
+  L.push([finalAt + 0.9, `<span class="k">sister</span>  no translation needed`]);
   LOG = L.sort((a, b) => a[0] - b[0]);
 }
 

@@ -233,7 +233,7 @@ async function init() {
     document.documentElement.style.setProperty("--gold", currentCfg.accent);
     document.title = `${currentCfg.label} of 117 Languages`;
     document.getElementById("favicon").href = `data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>${currentCfg.emoji}</text></svg>`;
-    document.getElementById("caption").innerHTML = `22,186 ways to say <em>“I am sorry, babe”</em><br /><span>one ${currentCfg.label.toLowerCase()} · 117 languages · pure code</span>`;
+    document.getElementById("caption").innerHTML = `22,186 ways to say <em>“My favourite sister, Aru”</em><br /><span>one ${currentCfg.label.toLowerCase()} · 117 languages · pure code</span>`;
     flowerBar.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.flower === currentCfg.id));
   }
 

@@ -35,7 +35,7 @@ async function ensureFontsLoaded(languages: LanguageEntry[]): Promise<void> {
 
   // Also load UI fonts
   loadPromises.push(
-    document.fonts.load('italic 400 32px "Cormorant Garamond"', 'Sorry has no language').catch(() => undefined),
+    document.fonts.load('italic 400 32px "Cormorant Garamond"', 'Sisterhood has no language').catch(() => undefined),
     document.fonts.load('400 16px "JetBrains Mono"', '0123456789 bud stem bloom quote').catch(() => undefined)
   );
 
