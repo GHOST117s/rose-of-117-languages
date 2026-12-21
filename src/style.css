@@ -125,7 +125,7 @@ body.exploring #skip { display: none; }
 body.exploring #overview { display: inline-block; }
 
 /* flower toggle: vertical strip under the controls */
-.flowers { position: absolute; top: 66px; right: 26px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; z-index: 6; }
+.flowers { position: absolute; top: 66px; right: 26px; width: 86px; display: flex; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; gap: 6px; z-index: 6; }
 .flowers button {
   font-size: 15px; line-height: 1; padding: 7px 10px; cursor: pointer; border-radius: 999px;
   border: 1px solid rgba(255,255,255,0.12); background: rgba(12, 8, 12, 0.6); backdrop-filter: blur(10px);
@@ -133,7 +133,17 @@ body.exploring #overview { display: inline-block; }
 }
 .flowers button:hover { background: rgba(245, 181, 27, 0.18); border-color: rgba(245, 181, 27, 0.55); }
 .flowers button.on { border-color: var(--gold); background: rgba(245, 181, 27, 0.22); transform: scale(1.08); }
-body.render .flowers { display: none !important; }
+body.render .flowers, body.render .arrange { display: none !important; }
+
+/* arrangement toggle: below the flower strip, same right rail */
+.arrange { position: absolute; top: 252px; right: 26px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; z-index: 6; }
+.arrange button {
+  font: inherit; font-size: 11.5px; line-height: 1; padding: 7px 12px; cursor: pointer; border-radius: 999px;
+  color: #e9e1e6; border: 1px solid rgba(255,255,255,0.12); background: rgba(12, 8, 12, 0.6); backdrop-filter: blur(10px);
+  transition: background .15s, border-color .15s, transform .15s;
+}
+.arrange button:hover { background: rgba(245, 181, 27, 0.18); border-color: rgba(245, 181, 27, 0.55); }
+.arrange button.on { border-color: var(--gold); background: rgba(245, 181, 27, 0.22); transform: scale(1.06); }
 
 .explore { position: absolute; top: 22px; left: 26px; width: min(380px, calc(100% - 52px)); z-index: 6; opacity: 0; pointer-events: none; transition: opacity .6s; }
 body.exploring .explore { opacity: 1; pointer-events: auto; }
@@ -157,6 +167,32 @@ body:not(.full) .explore { top: 66px; }
 .results button.act, .results button:hover { background: rgba(245, 181, 27, 0.2); border-color: rgba(245, 181, 27, 0.6); }
 .results .none { font-size: 12px; color: var(--dim); padding: 10px 14px; }
 .hint { margin-top: 10px; font-size: 10.5px; color: var(--dim); letter-spacing: 0.3px; }
+
+/* ---------- lyrics side panel (uploaded .lrc, typing effect) ---------- */
+.lyrics {
+  position: absolute; left: 20px; top: 118px; width: 252px; z-index: 4;
+  border: 1px solid rgba(245, 181, 27, 0.35); border-radius: 14px;
+  background: rgba(10, 8, 3, 0.72); backdrop-filter: blur(10px);
+  padding: 10px 12px; color: var(--ink); font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+.lyrics[hidden] { display: none; }
+body.render .lyrics { display: none !important; }
+.lyrics-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  border-bottom: 1px solid var(--line); padding-bottom: 7px; margin-bottom: 8px;
+  font-size: 11px; color: var(--gold);
+}
+.lyrics-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lyrics-head button {
+  font: inherit; font-size: 11px; line-height: 1; cursor: pointer; flex: none;
+  color: var(--dim); background: none; border: 1px solid rgba(255,255,255,0.12); border-radius: 999px; padding: 4px 8px;
+}
+.lyrics-head button:hover { color: #fff; border-color: var(--gold); }
+.lyrics-body { font-size: 13px; line-height: 1.55; min-height: 122px; }
+.lyr { opacity: 0.35; white-space: pre-wrap; word-break: break-word; transition: opacity .3s; }
+.lyr.past { opacity: 0.55; }
+.lyr.now { opacity: 1; color: var(--gold-soft); font-weight: 700; }
+.lyr.next { opacity: 0.3; }
 body.full .chips { left: 26px; right: auto; top: 26px; }
 body.exploring .chips { display: none; }
 @media (max-width: 760px) { body.full .explore { top: 70px; } }

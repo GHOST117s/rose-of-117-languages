@@ -20,17 +20,24 @@
         <span data-from="3.0">stem</span>
         <span data-from="5.5">bloom</span>
         <span data-from="20.0">read</span>
-        <span data-from="30.0">love</span>
+        <span data-from="30.0">sorry</span>
       </div>
 
       <div class="flowers" id="flowers"></div>
+
+      <div class="arrange" id="arrange">
+        <button data-arrange="single" class="on" title="Single flower">🌻 single</button>
+        <button data-arrange="bouquet" title="Bouquet">💐 bouquet</button>
+      </div>
 
       <div class="controls" id="controls">
         <button id="skip">skip intro ⏭</button>
         <button id="overview">overview</button>
         <button id="replay">↺ replay</button>
+        <button id="lyricsBtn" title="Upload .lrc lyrics">♪ lyrics</button>
         <button id="fs" title="fullscreen (F)">⤢ fullscreen</button>
       </div>
+      <input type="file" id="lrcFile" accept=".lrc,.txt,text/plain" hidden />
 
       <div class="explore" id="explore">
         <div class="search">
@@ -38,8 +45,13 @@
           <input id="q" placeholder="search a language… tamil, 사랑해, french" autocomplete="off" spellcheck="false" />
           <div class="results" id="results"></div>
         </div>
-        <div class="hint">drag to rotate · scroll to zoom · esc = overview · space = replay</div>
+        <div class="hint" id="hint">drag to rotate · scroll to zoom · esc = overview · space = replay</div>
       </div>
+
+      <aside class="lyrics" id="lyricsPanel" hidden>
+        <div class="lyrics-head"><span id="lyricsTitle">♪ lyrics</span><button id="lyricsClose" title="hide lyrics">✕</button></div>
+        <div class="lyrics-body" id="lyricsBody"></div>
+      </aside>
 
       <div class="stats">
         <div class="stat big"><span id="sent">0</span><small>phrases woven</small></div>
@@ -50,16 +62,16 @@
         <div class="spot-k">now reading</div>
         <div class="spot-lang" id="spotLang"></div>
         <div class="spot-native" id="spotNative"></div>
-        <div class="spot-mean">= “i love you”</div>
+        <div class="spot-mean">= “I am sorry, babe”</div>
       </div>
 
-      <div class="quote" id="quote">Love has no language,<br />yet every language knows how to express it.</div>
+      <div class="quote" id="quote">Sorry has no language,<br />yet every language knows how to say it.</div>
 
       <div class="track"><div class="fill" id="progress"></div></div>
       <div class="timer" id="timer">00:00</div>
     </section>
 
-    <div class="caption" id="caption">22,186 ways to say <em>“i love you”</em><br /><span>one sunflower · 117 languages · pure code</span></div>
+    <div class="caption" id="caption">22,186 ways to say <em>“I am sorry, babe”</em><br /><span>one sunflower · 117 languages · pure code</span></div>
 
     <section class="term">
       <div class="term-head">

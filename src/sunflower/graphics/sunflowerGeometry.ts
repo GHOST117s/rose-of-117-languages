@@ -105,6 +105,7 @@ export interface FlowerConfig {
     baseRadius: [number, number]; width: [number, number]; height: [number, number];
     budTilt: [number, number]; bloomTilt: [number, number];
     cupDepth: [number, number]; curlBack: [number, number]; cornerCurl: [number, number];
+    notch?: number; twist?: number; layered?: boolean; spike?: boolean;
   };
   palette: FlowerPalette;
 }
@@ -131,12 +132,12 @@ export const FLOWERS: Record<string, FlowerConfig> = {
   daisy: {
     id: 'daisy', label: 'Daisy', emoji: '🌼', accent: '#f8fafc',
     headTilt: [0.3, 0.95],
-    disk: { radius: 0.34, rise: 0.14 },
+    disk: { radius: 0.3, rise: 0.18 },
     rays: {
-      count: 44, jitter: 0.05,
-      baseRadius: [0.26, 0.32], width: [0.16, 0.21], height: [1.15, 1.35],
-      budTilt: [0.08, 0.14], bloomTilt: [1.4, 1.53],
-      cupDepth: [0.015, 0.03], curlBack: [0.02, 0.08], cornerCurl: [0.01, 0.03],
+      count: 30, jitter: 0.05,
+      baseRadius: [0.26, 0.32], width: [0.13, 0.17], height: [1.25, 1.45],
+      budTilt: [0.08, 0.14], bloomTilt: [1.45, 1.62],
+      cupDepth: [0.015, 0.03], curlBack: [0.12, 0.3], cornerCurl: [0.01, 0.03],
     },
     palette: {
       rayBase: c('#e2e8f0'), rayDeep: c('#cbd5e1'), rayMid: c('#f8fafc'), rayBright: c('#ffffff'), rayTip: c('#fffbeb'), rayPale: c('#ffffff'),
@@ -146,13 +147,13 @@ export const FLOWERS: Record<string, FlowerConfig> = {
   },
   rose: {
     id: 'rose', label: 'Rose', emoji: '🌹', accent: '#fb7185',
-    headTilt: [0.2, 0.45],
-    disk: { radius: 0.38, rise: 0.3 },
+    headTilt: [0.15, 0.4],
+    disk: { radius: 0.14, rise: 0.34 },
     rays: {
-      count: 26, jitter: 0.5,
-      baseRadius: [0.1, 0.5], width: [0.55, 0.7], height: [1.15, 1.35],
-      budTilt: [0.15, 0.22], bloomTilt: [0.7, 1.0],
-      cupDepth: [0.15, 0.22], curlBack: [0.05, 0.15], cornerCurl: [0.02, 0.06],
+      count: 34, jitter: 0.18, layered: true,
+      baseRadius: [0.05, 0.42], width: [0.5, 0.68], height: [0.45, 1.15],
+      budTilt: [0.08, 0.2], bloomTilt: [0.25, 1.15],
+      cupDepth: [0.12, 0.2], curlBack: [0.05, 0.2], cornerCurl: [0.02, 0.06],
     },
     palette: {
       rayBase: c('#9f1239'), rayDeep: c('#881337'), rayMid: c('#e11d48'), rayBright: c('#fb7185'), rayTip: c('#fda4af'), rayPale: c('#fecdd3'),
@@ -165,9 +166,9 @@ export const FLOWERS: Record<string, FlowerConfig> = {
     headTilt: [0.08, 0.2],
     disk: { radius: 0.24, rise: 0.38 },
     rays: {
-      count: 8, jitter: 0.06,
-      baseRadius: [0.16, 0.24], width: [0.58, 0.72], height: [1.15, 1.35],
-      budTilt: [0.05, 0.1], bloomTilt: [0.5, 0.72],
+      count: 6, jitter: 0.06,
+      baseRadius: [0.16, 0.24], width: [0.6, 0.74], height: [1.2, 1.4],
+      budTilt: [0.05, 0.1], bloomTilt: [0.38, 0.55],
       cupDepth: [0.14, 0.22], curlBack: [0.02, 0.06], cornerCurl: [0.01, 0.03],
     },
     palette: {
@@ -179,12 +180,12 @@ export const FLOWERS: Record<string, FlowerConfig> = {
   lotus: {
     id: 'lotus', label: 'Lotus', emoji: '🪷', accent: '#fda4af',
     headTilt: [0.2, 0.6],
-    disk: { radius: 0.4, rise: 0.1 },
+    disk: { radius: 0.3, rise: 0.18 },
     rays: {
-      count: 18, jitter: 0.12,
-      baseRadius: [0.24, 0.4], width: [0.52, 0.66], height: [1.0, 1.2],
-      budTilt: [0.1, 0.15], bloomTilt: [0.95, 1.25],
-      cupDepth: [0.05, 0.09], curlBack: [0.03, 0.1], cornerCurl: [0.02, 0.05],
+      count: 10, jitter: 0.1,
+      baseRadius: [0.24, 0.4], width: [0.62, 0.78], height: [1.0, 1.2],
+      budTilt: [0.1, 0.15], bloomTilt: [0.9, 1.15],
+      cupDepth: [0.1, 0.16], curlBack: [0.03, 0.1], cornerCurl: [0.02, 0.05],
     },
     palette: {
       rayBase: c('#f472b6'), rayDeep: c('#db2777'), rayMid: c('#fbcfe8'), rayBright: c('#fdf2f8'), rayTip: c('#ffffff'), rayPale: c('#ffffff'),
@@ -192,10 +193,90 @@ export const FLOWERS: Record<string, FlowerConfig> = {
       budRayDeep: c('#be185d'), budRayMid: c('#f9a8d4'), budRayLight: c('#fff1f2'), budDiskDeep: c('#92400e'), budDiskMid: c('#fbbf24'),
     },
   },
+  cherry: {
+    id: 'cherry', label: 'Cherry Blossom', emoji: '🌸', accent: '#f9a8d4',
+    headTilt: [0.25, 0.75],
+    disk: { radius: 0.16, rise: 0.14 },
+    rays: {
+      count: 5, jitter: 0.08, notch: 0.85, twist: 0.12,
+      baseRadius: [0.12, 0.18], width: [0.75, 0.9], height: [1.05, 1.25],
+      budTilt: [0.1, 0.16], bloomTilt: [1.3, 1.5],
+      cupDepth: [0.03, 0.06], curlBack: [0.02, 0.08], cornerCurl: [0.05, 0.1],
+    },
+    palette: {
+      rayBase: c('#f9a8d4'), rayDeep: c('#f472b6'), rayMid: c('#fbcfe8'), rayBright: c('#fce7f3'), rayTip: c('#fff1f2'), rayPale: c('#ffffff'),
+      diskCore: c('#854d0e'), diskMid: c('#eab308'), diskOuter: c('#facc15'), diskRim: c('#fde047'), pollen: c('#fef9c3'),
+      budRayDeep: c('#be185d'), budRayMid: c('#f472b6'), budRayLight: c('#fbcfe8'), budDiskDeep: c('#713f12'), budDiskMid: c('#facc15'),
+    },
+  },
+  hibiscus: {
+    id: 'hibiscus', label: 'Hibiscus', emoji: '🌺', accent: '#f43f5e',
+    headTilt: [0.25, 0.8],
+    disk: { radius: 0.16, rise: 0.42 },
+    rays: {
+      count: 5, jitter: 0.1, twist: -0.55,
+      baseRadius: [0.14, 0.2], width: [0.85, 1.0], height: [1.15, 1.35],
+      budTilt: [0.12, 0.2], bloomTilt: [0.85, 1.05],
+      cupDepth: [0.1, 0.15], curlBack: [0.12, 0.22], cornerCurl: [0.06, 0.12],
+    },
+    palette: {
+      rayBase: c('#e11d48'), rayDeep: c('#be123c'), rayMid: c('#fb7185'), rayBright: c('#fda4af'), rayTip: c('#fecdd3'), rayPale: c('#fff1f2'),
+      diskCore: c('#7c2d12'), diskMid: c('#ea580c'), diskOuter: c('#f97316'), diskRim: c('#fb923c'), pollen: c('#fde68a'),
+      budRayDeep: c('#881337'), budRayMid: c('#e11d48'), budRayLight: c('#fda4af'), budDiskDeep: c('#7c2d12'), budDiskMid: c('#fb923c'),
+    },
+  },
+  peony: {
+    id: 'peony', label: 'Peony', emoji: '💮', accent: '#ec4899',
+    headTilt: [0.2, 0.55],
+    disk: { radius: 0.18, rise: 0.2 },
+    rays: {
+      count: 42, jitter: 0.25, layered: true,
+      baseRadius: [0.12, 0.38], width: [0.48, 0.62], height: [0.55, 1.1],
+      budTilt: [0.12, 0.3], bloomTilt: [0.5, 1.25],
+      cupDepth: [0.08, 0.14], curlBack: [0.08, 0.18], cornerCurl: [0.04, 0.08],
+    },
+    palette: {
+      rayBase: c('#ec4899'), rayDeep: c('#db2777'), rayMid: c('#f472b6'), rayBright: c('#f9a8d4'), rayTip: c('#fbcfe8'), rayPale: c('#fdf2f8'),
+      diskCore: c('#9d174d'), diskMid: c('#be185d'), diskOuter: c('#ec4899'), diskRim: c('#f472b6'), pollen: c('#fbcfe8'),
+      budRayDeep: c('#9d174d'), budRayMid: c('#ec4899'), budRayLight: c('#f9a8d4'), budDiskDeep: c('#831843'), budDiskMid: c('#ec4899'),
+    },
+  },
+  marigold: {
+    id: 'marigold', label: 'Marigold', emoji: '🧡', accent: '#fb923c',
+    headTilt: [0.3, 0.9],
+    disk: { radius: 0.5, rise: 0.45 },
+    rays: {
+      count: 56, jitter: 0.35,
+      baseRadius: [0.36, 0.46], width: [0.15, 0.2], height: [0.38, 0.52],
+      budTilt: [0.2, 0.3], bloomTilt: [1.1, 1.4],
+      cupDepth: [0.02, 0.05], curlBack: [0.02, 0.06], cornerCurl: [0.01, 0.03],
+    },
+    palette: {
+      rayBase: c('#ea580c'), rayDeep: c('#c2410c'), rayMid: c('#f97316'), rayBright: c('#fb923c'), rayTip: c('#fdba74'), rayPale: c('#ffedd5'),
+      diskCore: c('#c2410c'), diskMid: c('#ea580c'), diskOuter: c('#f97316'), diskRim: c('#fb923c'), pollen: c('#fde68a'),
+      budRayDeep: c('#9a3412'), budRayMid: c('#ea580c'), budRayLight: c('#fdba74'), budDiskDeep: c('#7c2d12'), budDiskMid: c('#f97316'),
+    },
+  },
+  hyacinth: {
+    id: 'hyacinth', label: 'Hyacinth', emoji: '🪻', accent: '#a78bfa',
+    headTilt: [0.15, 0.4],
+    disk: { radius: 0.07, rise: 0.2 },
+    rays: {
+      count: 36, jitter: 0.06, spike: true,
+      baseRadius: [0.05, 0.12], width: [0.13, 0.18], height: [1.25, 1.45],
+      budTilt: [0.25, 0.45], bloomTilt: [1.75, 2.05],
+      cupDepth: [0.08, 0.13], curlBack: [0.05, 0.12], cornerCurl: [0.01, 0.03],
+    },
+    palette: {
+      rayBase: c('#7c3aed'), rayDeep: c('#6d28d9'), rayMid: c('#8b5cf6'), rayBright: c('#a78bfa'), rayTip: c('#c4b5fd'), rayPale: c('#ede9fe'),
+      diskCore: c('#4c1d95'), diskMid: c('#6d28d9'), diskOuter: c('#7c3aed'), diskRim: c('#8b5cf6'), pollen: c('#ddd6fe'),
+      budRayDeep: c('#5b21b6'), budRayMid: c('#7c3aed'), budRayLight: c('#a78bfa'), budDiskDeep: c('#3b0764'), budDiskMid: c('#7c3aed'),
+    },
+  },
 };
 export const FLOWER_IDS = Object.keys(FLOWERS);
 
-const HEAD_Y = 0.12;
+const HEAD_Y = -0.02;
 // Sunflower disk radius the disk word density is calibrated against.
 const DISK_R_REF = 0.52;
 
@@ -225,6 +306,8 @@ interface RaySpec {
   cornerCurl: number;
   seed: number;
   tint: number;
+  notch: number;
+  twist: number;
 }
 
 /**
@@ -235,18 +318,26 @@ function evalRaySurface(spec: RaySpec, u: number, v: number, openAmount: number,
   const absU = Math.abs(u);
   const budWidthProfile = Math.sin(clamp(v, 0.04, 0.99) * Math.PI * 0.85) * (1.0 - 0.25 * v);
   const bloomWidthProfile = Math.pow(Math.max(Math.sin(Math.PI * Math.pow(clamp(v, 0.01, 1.0), 0.8)), 0), 0.75);
-  const widthProfile = lerp(budWidthProfile, bloomWidthProfile, openAmount);
+  const widthProfile = lerp(budWidthProfile, bloomWidthProfile, openAmount)
+    * (1.0 - spec.notch * Math.exp(-(u * u) / 0.06) * smoothstep(0.7, 1.0, v)); // cherry-blossom tip notch
   const topArch = 1.0 + 0.02 * Math.cos(u * Math.PI);
   const upperMask = Math.pow(smoothstep(0.55, 1.0, v), 1.5);
   const cornerMask = smoothstep(0.42, 0.96, absU) * smoothstep(0.58, 0.98, v);
   const curl = openAmount * (spec.curlBack * upperMask * (0.72 + 0.28 * (1.0 - absU)) + spec.cornerCurl * cornerMask);
   const ruffle = Math.sin(u * Math.PI * 1.2 + spec.seed * 6.283) * 0.012 * smoothstep(0.6, 1.0, v) * openAmount;
   const halfW = spec.width * 0.5 * widthProfile * lerp(0.55, 1.0, openAmount);
-  const localX = u * halfW + (spec.seed - 0.5) * 0.03 * Math.sin(v * Math.PI) * openAmount;
+  let localX = u * halfW + (spec.seed - 0.5) * 0.03 * Math.sin(v * Math.PI) * openAmount;
   const cup = -spec.cupDepth * (1.0 - u * u * 0.8) * Math.sin(clamp(v, 0, 1) * Math.PI * 0.9);
   const budShape = (1.0 - openAmount) * (-Math.pow(v, 1.5) * 0.10 - 0.05 * absU * absU * v);
   const localY = spec.height * lerp(0.9, 1.0, openAmount) * v * topArch - curl * 0.1;
-  const localZ = cup + curl + ruffle + budShape;
+  let localZ = cup + curl + ruffle + budShape;
+  if (spec.twist) { // hibiscus pinwheel: rotate the petal around its own axis along its length
+    const tw = spec.twist * v;
+    const ctw = Math.cos(tw), stw = Math.sin(tw);
+    const nx = localX * ctw - localZ * stw;
+    localZ = localX * stw + localZ * ctw;
+    localX = nx;
+  }
   const tilt = lerp(spec.budTilt, spec.bloomTilt, openAmount);
   const cosT = Math.cos(tilt);
   const sinT = Math.sin(tilt);
@@ -298,7 +389,7 @@ function computeSurfaceFrame(
 
 export function createStemCurve(): THREE.CatmullRomCurve3 {
   return new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.0, -0.24, 0.0),
+    new THREE.Vector3(0.0, 0.02, 0.0),
     new THREE.Vector3(0.04, -0.88, 0.03),
     new THREE.Vector3(-0.10, -1.65, 0.07),
     new THREE.Vector3(-0.05, -2.48, -0.02),
@@ -435,20 +526,52 @@ export function buildFlowerGeometryBuffers(atlasEntries: PhraseAtlasEntry[], cfg
   const raySpecs: RaySpec[] = [];
   const rayWeights: number[] = [];
   for (let i = 0; i < NUM_RAYS; i++) {
+    const frac = NUM_RAYS > 1 ? i / (NUM_RAYS - 1) : 0;
+    let angle: number, baseRadius: number, baseY: number, width: number, height: number, budTilt: number, bloomTilt: number;
+    if (R.spike) {
+      // Hyacinth: bells spiraling up a vertical rachis, shrinking toward the tip.
+      angle = (i * 2.399963) % (Math.PI * 2);
+      baseRadius = lerp(0.17, 0.05, frac) + (rand() - 0.5) * 0.03;
+      baseY = HEAD_Y + frac * 1.15;
+      width = lerp(0.2, 0.13, frac);
+      height = lerp(0.42, 0.26, frac);
+      budTilt = lerp(R.budTilt[0], R.budTilt[1], rand());
+      bloomTilt = lerp(R.bloomTilt[0], R.bloomTilt[1], rand());
+    } else if (R.layered) {
+      // Rose/peony whorls: inner petals small and upright, outer large and open,
+      // each emerging at the golden angle so the centre spirals.
+      angle = (i * 2.399963) % (Math.PI * 2) + (rand() - 0.5) * R.jitter;
+      baseRadius = lerp(R.baseRadius[0], R.baseRadius[1], frac);
+      baseY = HEAD_Y + 0.01 + (rand() - 0.5) * 0.03;
+      width = lerp(R.width[0], R.width[1], rand());
+      height = lerp(R.height[0], R.height[1], frac);
+      budTilt = lerp(R.budTilt[0], R.budTilt[1], frac);
+      bloomTilt = lerp(R.bloomTilt[0], R.bloomTilt[1], frac);
+    } else {
+      angle = (i / NUM_RAYS) * Math.PI * 2 + (rand() - 0.5) * R.jitter;
+      baseRadius = lerp(R.baseRadius[0], R.baseRadius[1], rand());
+      baseY = HEAD_Y + 0.01 + (rand() - 0.5) * 0.03;
+      width = lerp(R.width[0], R.width[1], rand());
+      height = lerp(R.height[0], R.height[1], i % 2 === 0 ? rand() * 0.5 + 0.5 : rand() * 0.5);
+      budTilt = lerp(R.budTilt[0], R.budTilt[1], rand());
+      bloomTilt = lerp(R.bloomTilt[0], R.bloomTilt[1], rand());
+    }
     const spec: RaySpec = {
       index: i,
-      angle: (i / NUM_RAYS) * Math.PI * 2 + (rand() - 0.5) * R.jitter,
-      baseRadius: lerp(R.baseRadius[0], R.baseRadius[1], rand()),
-      baseY: HEAD_Y + 0.01 + (rand() - 0.5) * 0.03,
-      width: lerp(R.width[0], R.width[1], rand()),
-      height: lerp(R.height[0], R.height[1], i % 2 === 0 ? rand() * 0.5 + 0.5 : rand() * 0.5),
-      budTilt: lerp(R.budTilt[0], R.budTilt[1], rand()),
-      bloomTilt: lerp(R.bloomTilt[0], R.bloomTilt[1], rand()),
+      angle,
+      baseRadius,
+      baseY,
+      width,
+      height,
+      budTilt,
+      bloomTilt,
       cupDepth: lerp(R.cupDepth[0], R.cupDepth[1], rand()),
       curlBack: lerp(R.curlBack[0], R.curlBack[1], rand()),
       cornerCurl: lerp(R.cornerCurl[0], R.cornerCurl[1], rand()),
       seed: rand(),
       tint: rand(),
+      notch: R.notch ? R.notch * (0.7 + 0.6 * rand()) : 0,
+      twist: R.twist ? R.twist * (0.6 + 0.8 * rand()) : 0,
     };
     raySpecs.push(spec);
     rayWeights.push(spec.width * spec.height);

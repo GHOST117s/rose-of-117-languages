@@ -1,12 +1,12 @@
 # 🌻 Sunflower of 117 Languages
 
-**22,186 ways to say "I love you". One sunflower. Pure code.**
+**22,186 ways to say "I am sorry, babe". One sunflower. Pure code.**
 
-A 3D sunflower where golden ray petals, the spiral center disk, bracts, leaves and stem are all made of text: "I love you" written 22,186 times in 117 languages, from Tamil and Hindi to Korean, Arabic and French. The words fly in from every direction, pack into a glowing bud, grow a stem and bracts, then the head nods open — rays unfurling around a Fibonacci disk. Then the camera dives in to read individual languages up close.
+A 3D sunflower where golden ray petals, the spiral center disk, bracts, leaves and stem are all made of text: "I am sorry, babe" written 22,186 times in 117 languages, from Tamil and Hindi to Korean, Arabic and French. The words fly in from every direction, pack into a glowing bud, grow a stem and bracts, then the head nods open — rays unfurling around a Fibonacci disk. Then the camera dives in to read individual languages up close.
 
 ![Sunflower of 117 Languages](docs/preview.jpg)
 
-> *Love has no language, yet every language knows how to express it.*
+> *Sorry has no language, yet every language knows how to say it.*
 
 ---
 
@@ -18,7 +18,7 @@ A 3D sunflower where golden ray petals, the spiral center disk, bracts, leaves a
 | **stem** | A green stem, bracts and veined leaves grow word by word |
 | **bloom** | The golden rays unfurl and the center disk spirals open, rim to core |
 | **read** | The camera zooms onto real words on the head: Tamil, Hindi, Korean, Arabic, French |
-| **love** | Pull back to the full sunflower, then the quote fades in |
+| **sorry** | Pull back to the full sunflower, then the quote fades in |
 | **explore** | Your turn: orbit, zoom and search any language |
 
 The page is laid out as a 9:16 reel (720×1280) with live counters, phase chips, a "now reading" language card and a terminal that logs every language as it lands.

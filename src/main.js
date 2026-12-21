@@ -14,7 +14,8 @@ import { createLanguageTextAtlas } from "./sunflower/graphics/textAtlas";
 import { buildFlowerGeometryBuffers, FLOWERS, FLOWER_IDS, headFaceFrame, flowerHeadStats, PART_HEAD } from "./sunflower/graphics/sunflowerGeometry";
 import { createSunflowerMaterial } from "./sunflower/graphics/sunflowerShaders";
 import { evaluateTimeline, sampleCameraCurve } from "./sunflower/graphics/timeline";
-import { updateUI, buildLog } from "./ui.js";
+import { updateUI, buildLog, invalidateLyrics } from "./ui.js";
+import { parseLRC } from "./lyrics.js";
 
 // ---------------------------------------------------------------- timeline
 // 0 → 20s    bud, stem, bloom, macro and orbit
@@ -140,6 +141,8 @@ async function init() {
   renderer.toneMappingExposure = 0.96;
 
   const composer = new EffectComposer(renderer);
+  composer.renderTarget1.samples = 4; // MSAA: without it, macro text edges crawl during Read
+  composer.renderTarget2.samples = 4;
   composer.addPass(new RenderPass(scene, camera));
   const bloomPass = new UnrealBloomPass(new THREE.Vector2(W, H), 0.24, 0.45, 0.62);
   composer.addPass(bloomPass);
@@ -174,9 +177,17 @@ async function init() {
   let baseMesh = null;
   let headMesh = null;
   let spots = [];
+  let lyricLines = [];
   let currentCfg = FLOWERS.sunflower;
   let focus = null;        // spot currently focused in explore mode
   const searchCache = new Map();
+
+  // Arrangement: single | bouquet. Clones of the other flower types share
+  // the main material, so they gather/bloom in sync for free.
+  let arrangement = QS.get("arrange") === "bouquet" ? "bouquet" : "single";
+  let cloneGroup = null;
+  let cloneWrappers = [];
+  const STEM_BOTTOM_Y = -3.32;
 
   const flowerBar = document.getElementById("flowers");
   flowerBar.innerHTML = FLOWER_IDS.map((id) => `<button data-flower="${id}" title="${FLOWERS[id].label}">${FLOWERS[id].emoji}</button>`).join("");
@@ -198,6 +209,7 @@ async function init() {
     spots = [];
     searchCache.clear();
     if (focus) { focus.mesh.visible = false; focus = null; }
+    disposeClones();
 
     data = buildFlowerGeometryBuffers(atlas.entries, currentCfg);
     baseMesh = new THREE.Mesh(mkGeom(data.base), material);
@@ -212,13 +224,14 @@ async function init() {
       s.start = SPOT_START + i * SPOT_DUR;
       return s;
     });
-    buildLog(spots.map((s) => s.lang), SPOT_START, SPOT_DUR, SPOT_END + 0.3, { label: currentCfg.label, rayCount: flowerHeadStats(currentCfg).rayCount });
+    if (arrangement === "bouquet") ensureClones();
+    refreshLog();
 
     material.uniforms.uHeadTint.value.set(currentCfg.accent);
     document.documentElement.style.setProperty("--gold", currentCfg.accent);
     document.title = `${currentCfg.label} of 117 Languages`;
     document.getElementById("favicon").href = `data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>${currentCfg.emoji}</text></svg>`;
-    document.getElementById("caption").innerHTML = `22,186 ways to say <em>“i love you”</em><br /><span>one ${currentCfg.label.toLowerCase()} · 117 languages · pure code</span>`;
+    document.getElementById("caption").innerHTML = `22,186 ways to say <em>“I am sorry, babe”</em><br /><span>one ${currentCfg.label.toLowerCase()} · 117 languages · pure code</span>`;
     flowerBar.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.flower === currentCfg.id));
   }
 
@@ -229,6 +242,79 @@ async function init() {
     applyFlower(b.dataset.flower);
     replay();
   });
+
+  function refreshLog() {
+    buildLog(spots.map((s) => s.lang), SPOT_START, SPOT_DUR, SPOT_END + 0.3,
+      { label: currentCfg.label, rayCount: flowerHeadStats(currentCfg).rayCount, arrange: arrangement });
+  }
+
+  // Builds one clone of every other flower type around the main flower.
+  function ensureClones() {
+    if (cloneGroup) return;
+    cloneGroup = new THREE.Group();
+    cloneWrappers = [];
+    for (const id of FLOWER_IDS) {
+      if (id === currentCfg.id) continue;
+      const d = buildFlowerGeometryBuffers(atlas.entries, FLOWERS[id]);
+      const inner = new THREE.Group();
+      const bm = new THREE.Mesh(mkGeom(d.base), material);
+      const hm = new THREE.Mesh(mkGeom(d.head), material);
+      bm.frustumCulled = hm.frustumCulled = false;
+      inner.add(bm, hm);
+      const wrap = new THREE.Group();
+      wrap.add(inner);
+      wrap.userData.inner = inner;
+      cloneWrappers.push(wrap);
+      cloneGroup.add(wrap);
+    }
+    flowerGroup.add(cloneGroup);
+    layoutClones();
+  }
+
+  function disposeClones() {
+    if (!cloneGroup) return;
+    flowerGroup.remove(cloneGroup);
+    cloneGroup.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material && o.material.isMeshBasicMaterial) o.material.dispose();
+    });
+    cloneGroup = null;
+    cloneWrappers = [];
+  }
+
+  function layoutClones() {
+    if (!cloneGroup) return;
+    cloneWrappers.forEach((wrap, i) => {
+      const inner = wrap.userData.inner;
+      const n = cloneWrappers.length;
+      const f = n > 1 ? i / (n - 1) : 0.5; // fan evenly across however many clones exist
+      wrap.position.set(0, STEM_BOTTOM_Y, 0);
+      wrap.rotation.set(Math.sin(i * 2.3) * 0.16, Math.cos(i * 1.7) * 0.45, -0.55 + 1.1 * f);
+      wrap.scale.setScalar(n > 4 ? 0.78 : 0.94);
+      inner.position.set(0, -STEM_BOTTOM_Y, 0);
+    });
+  }
+
+  const arrangeBar = document.getElementById("arrange");
+  function applyArrangement(next) {
+    arrangement = next;
+    arrangeBar.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.arrange === arrangement));
+    if (arrangement === "single") disposeClones();
+    else { ensureClones(); layoutClones(); }
+    refreshLog();
+  }
+  arrangeBar.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b || b.dataset.arrange === arrangement) return;
+    applyArrangement(b.dataset.arrange);
+    replay();
+  });
+  applyArrangement(arrangement); // sync buttons with any ?arrange= param
+
+  // Pulls the framing camera back so wider arrangements fit the hero shot.
+  function frameView(pos, target) {
+    if (arrangement === "bouquet") pos.multiplyScalar(1.35);
+  }
 
   const desiredPos = new THREE.Vector3(), desiredTarget = new THREE.Vector3();
   const lookAt = new THREE.Vector3();
@@ -259,6 +345,7 @@ async function init() {
     let spotInfo = null;
     if (t < SUNFLOWER_END) {
       sampleCameraCurve(t, desiredPos, desiredTarget);
+      frameView(desiredPos, desiredTarget);
     } else if (t < SPOT_END) {
       const i = Math.min(spots.length - 1, Math.floor((t - SPOT_START) / SPOT_DUR));
       const s = spots[Math.max(0, i)];
@@ -271,6 +358,7 @@ async function init() {
       follow = 3.6;
     } else {
       sampleCameraCurve(25, desiredPos, desiredTarget);
+      frameView(desiredPos, desiredTarget);
       follow = 1.7;
     }
 
@@ -296,7 +384,7 @@ async function init() {
     camera.lookAt(lookAt);
 
     composer.render();
-    updateUI(t, snap, DURATION, { spot: spotInfo, quote: smooth(SPOT_END + 1.0, SPOT_END + 2.4, t) });
+    updateUI(t, snap, DURATION, { spot: spotInfo, quote: smooth(SPOT_END + 1.0, SPOT_END + 2.4, t), lyrics: lyricLines });
   }
 
   window.renderAt = renderAt;
@@ -329,7 +417,7 @@ async function init() {
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
   controls.minDistance = 0.35;
-  controls.maxDistance = 16;
+  controls.maxDistance = 24;
   controls.enabled = false;
 
   let mode = "intro"; // intro | explore
@@ -347,6 +435,11 @@ async function init() {
     explore: document.getElementById("explore"),
     q: document.getElementById("q"),
     results: document.getElementById("results"),
+    lyricsBtn: document.getElementById("lyricsBtn"),
+    lrcFile: document.getElementById("lrcFile"),
+    lyricsPanel: document.getElementById("lyricsPanel"),
+    lyricsTitle: document.getElementById("lyricsTitle"),
+    lyricsClose: document.getElementById("lyricsClose"),
   };
 
   function enterExplore() {
@@ -360,6 +453,7 @@ async function init() {
     controls.target.copy(l0);
     camera.lookAt(l0);
     sampleCameraCurve(25, desiredPos, desiredTarget);
+    frameView(desiredPos, desiredTarget);
     flyTo(desiredPos, desiredTarget);
     document.body.classList.add("exploring");
     ui.q.focus({ preventScroll: true });
@@ -387,6 +481,7 @@ async function init() {
     if (focus) focus.mesh.visible = false;
     focus = null;
     sampleCameraCurve(25, desiredPos, desiredTarget);
+    frameView(desiredPos, desiredTarget);
     flyTo(desiredPos, desiredTarget);
   }
 
@@ -443,6 +538,18 @@ async function init() {
   ui.replay.addEventListener("click", replay);
   ui.overview.addEventListener("click", overview);
   ui.fs.addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()));
+  ui.lyricsBtn.addEventListener("click", () => ui.lrcFile.click());
+  ui.lrcFile.addEventListener("change", async () => {
+    const f = ui.lrcFile.files?.[0];
+    if (!f) return;
+    const parsed = parseLRC(await f.text());
+    lyricLines = parsed.lines;
+    invalidateLyrics();
+    ui.lyricsTitle.textContent = [parsed.meta.ar, parsed.meta.ti].filter(Boolean).join(" — ") || f.name;
+    ui.lyricsPanel.hidden = false;
+    ui.lrcFile.value = "";
+  });
+  ui.lyricsClose.addEventListener("click", () => { ui.lyricsPanel.hidden = true; });
   window.addEventListener("keydown", (e) => {
     if (e.target === ui.q) return;
     if (e.code === "Space") { e.preventDefault(); replay(); }
@@ -479,6 +586,7 @@ async function init() {
         }
       } else controls.update();
 
+
       if (focus) focus.mesh.material.opacity = Math.min(1, focus.mesh.material.opacity + dt * 2.5);
       quoteFade = Math.max(0, quoteFade - dt * 0.8);
       setFov(fovAt(DURATION));
@@ -486,6 +594,7 @@ async function init() {
       updateUI(DURATION, settledSnap, DURATION, {
         spot: focus ? { ...focus.lang, alpha: focus.mesh.material.opacity } : null,
         quote: focus ? 0 : quoteFade,
+        lyrics: lyricLines, lyricsT: t,
       });
     }
     requestAnimationFrame(loop);

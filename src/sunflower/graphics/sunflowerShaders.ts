@@ -130,10 +130,13 @@ export const SUNFLOWER_VERTEX_SHADER = /* glsl */ `
 
     float liveAmp = smoothstep(0.4, 1.0, gatherT);
     if (isHead) {
+      // Calm the per-word breath at macro distance: at Read-section range the
+      // independent jiggle reads as boiling flicker instead of life.
+      float calm = smoothstep(0.8, 3.0, length(cameraPosition - pos));
       float breath = sin(uTime * 1.15 + aLayerIndex * 3.2 + aSeed * 4.0) * 0.012 * (0.25 + 0.75 * bloomT);
       vec3 outDir = normalize(vec3(pos.x, 0.15, pos.z) + vec3(0.0001));
-      pos += outDir * breath * liveAmp;
-      pos.y += cos(uTime * 0.9 + aSeed * 6.28) * 0.007 * liveAmp;
+      pos += outDir * breath * liveAmp * calm;
+      pos.y += cos(uTime * 0.9 + aSeed * 6.28) * 0.007 * liveAmp * calm;
     } else {
       float stemSway = sin(uTime * 0.75 + pos.y * 0.4) * 0.015 * smoothstep(-0.2, -3.2, pos.y);
       pos.x += stemSway * liveAmp;
@@ -220,7 +223,10 @@ export const SUNFLOWER_FRAGMENT_SHADER = /* glsl */ `
 
     // Soft anti-aliased stroke coverage while writing depth cleanly
     float strokeAlpha = smoothstep(0.22, 0.72, mask);
-    float outAlpha = strokeAlpha * vAlpha * (isHead ? 0.92 : 0.95);
+    // Fade words right at the lens instead of letting them pop through the near
+    // plane during the Read-section macro dolly.
+    float nearFade = smoothstep(0.04, 0.3, camDist);
+    float outAlpha = strokeAlpha * vAlpha * nearFade * (isHead ? 0.92 : 0.95);
     if (outAlpha < 0.02) discard;
 
     gl_FragColor = vec4(finalCol, outAlpha);

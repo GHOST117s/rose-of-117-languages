@@ -1,4 +1,5 @@
 import { LANGUAGES } from "./sunflower/data/languages";
+import { lyricAt } from "./lyrics.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -22,17 +23,43 @@ export function buildLog(spots, spotStart, spotDur, finalAt, flower = { label: "
   L.push([8.0, `<span class="d">▸</span> disk spirals open · rim → core`]);
   L.push([10.5, `<span class="d">▸</span> macro pass · depth focus on`]);
   L.push([14.5, `<span class="d">▸</span> underside · bracts + calyx`]);
+  if (flower.arrange === "bouquet") L.push([15.2, `<span class="d">▸</span> bouquet · stems gathered`]);
   L.push([17.0, `<span class="d">▸</span> orbit · hero portrait`]);
   spots.forEach((s, i) => {
     L.push([spotStart + i * spotDur, `<span class="k">read</span>  ${esc(pad(s.name.toLowerCase(), 10))} → <span class="n">${esc(s.phrase)}</span>`]);
   });
-  L.push([finalAt, `<span class="ok">✓</span> 22,186 phrases · 117 languages · 1 ${flower.label.toLowerCase()}`]);
-  L.push([finalAt + 0.9, `<span class="k">love</span>  no translation needed`]);
+  L.push([finalAt, `<span class="ok">✓</span> 22,186 phrases · 117 languages · 1 ${flower.label.toLowerCase()}${flower.arrange && flower.arrange !== "single" ? ` · ${flower.arrange} of 10` : ""}`]);
+  L.push([finalAt + 0.9, `<span class="k">sorry</span>  no translation needed`]);
   LOG = L.sort((a, b) => a[0] - b[0]);
 }
 
 const VISIBLE_LINES = 9;
 let lastLogKey = "";
+
+// ---------- lyrics panel: window of lines around the current one, typed char by char ----------
+let lastLyrKey = "";
+export function invalidateLyrics() { lastLyrKey = ""; }
+
+function renderLyrics(t, lines) {
+  const panel = $("lyricsPanel");
+  if (!lines || !lines.length || panel.hidden) return;
+  const st = lyricAt(lines, t);
+  const key = lines.length + ":" + st.index + ":" + st.typed.length;
+  if (key === lastLyrKey) return;
+  lastLyrKey = key;
+  const start = Math.max(0, Math.min(st.index < 0 ? 0 : st.index - 3, Math.max(0, lines.length - 7)));
+  const end = Math.min(lines.length, start + 7);
+  const blink = Math.floor(t * 2) % 2 === 0;
+  let html = "";
+  for (let i = start; i < end; i++) {
+    const cls = i < st.index ? "past" : i === st.index ? "now" : "next";
+    let text;
+    if (i === st.index) text = esc(st.typed) + (st.typing && blink ? '<span class="caret"></span>' : "");
+    else text = esc(lines[i].text) || "•••";
+    html += `<div class="lyr ${cls}">${text}</div>`;
+  }
+  $("lyricsBody").innerHTML = html || '<div class="lyr next">♪ …</div>';
+}
 
 export function updateUI(t, snap, duration, extra) {
   $("sent").textContent = snap.sentenceCount.toLocaleString("en-US");
@@ -65,6 +92,9 @@ export function updateUI(t, snap, duration, extra) {
     spot.style.opacity = extra.spot.alpha.toFixed(3);
     spot.style.transform = `translateY(${(1 - extra.spot.alpha) * 12}px)`;
   } else spot.style.opacity = "0";
+
+  // uploaded .lrc lyrics (typing effect, synced to the timeline clock)
+  if (extra.lyrics) renderLyrics(extra.lyricsT ?? t, extra.lyrics);
 
   // terminal
   let n = 0;
