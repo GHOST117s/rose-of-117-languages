@@ -467,7 +467,10 @@ async function init() {
   const armAutoplay = (e) => {
     if (e?.target instanceof Element && e.target.closest("#music")) return;
     if (!musicOn || !bgm.paused) { disarmAutoplay(); return; }
-    bgm.play().then(disarmAutoplay).catch(() => {});
+    bgm.play().then(() => {
+      disarmAutoplay();
+      ui.music.classList.remove("needs-tap");
+    }).catch(() => {});
   };
   const armAll = () => {
     if (armed) return;
@@ -475,10 +478,9 @@ async function init() {
     for (const t of UNLOCK_EVENTS) window.addEventListener(t, armAutoplay, true);
   };
   const syncMusicBtn = () => {
-    const playing = !bgm.paused;
-    ui.music.textContent = playing ? "♫" : "♪";
-    ui.music.title = playing ? "music on" : "music off";
-    ui.music.setAttribute("aria-pressed", String(playing));
+    ui.music.textContent = musicOn ? "♫" : "♪";
+    ui.music.title = musicOn ? "music on" : "music off";
+    ui.music.setAttribute("aria-pressed", String(musicOn));
   };
   const playMusic = () => {
     if (musicOn && bgm.paused) bgm.play().then(disarmAutoplay).catch(() => {});
@@ -487,17 +489,17 @@ async function init() {
   bgm.addEventListener("playing", () => ui.music.classList.remove("needs-tap"));
   bgm.addEventListener("pause", syncMusicBtn);
   syncMusicBtn();
-  bgm.play().catch(() => {
-    syncMusicBtn();
+  armAll();
+  bgm.play().then(disarmAutoplay).catch(() => {
     if (!musicOn) return;
     ui.music.classList.add("needs-tap");
-    ui.music.title = "tap to play music";
-    armAll();
+    ui.music.title = "tap anywhere to start music";
   });
   ui.music.addEventListener("click", () => {
     ui.music.classList.remove("needs-tap");
     if (bgm.paused) { musicOn = true; playMusic(); }
     else { musicOn = false; bgm.pause(); }
+    syncMusicBtn();
   });
 
   // ---- mobile HUD: bottom-sheet tabs (explore / flowers / lyrics)
@@ -519,6 +521,7 @@ async function init() {
 
   function enterExplore() {
     if (mode === "explore") return;
+    playMusic();
     closeMobileSheets();
     mode = "explore";
     // settle the scene in its final state, but glide the camera there instead of jumping
@@ -536,6 +539,7 @@ async function init() {
   }
 
   function replay() {
+    playMusic();
     closeMobileSheets();
     if (focus) { focus.mesh.visible = false; focus = null; }
     mode = "intro";
