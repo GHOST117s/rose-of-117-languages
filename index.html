@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <title>Sunflower of 117 Languages</title>
   <link rel="icon" id="favicon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌻</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -11,6 +11,7 @@
 </head>
 <body>
   <div id="stage">
+    <div class="m-backdrop" id="mBackdrop"></div>
     <section class="viewport" id="viewport">
       <canvas id="gl"></canvas>
       <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
@@ -23,34 +24,46 @@
         <span data-from="30.0">sorry</span>
       </div>
 
-      <div class="flowers" id="flowers"></div>
+      <div class="m-sheet" id="mSheetFlowers">
+        <div class="m-sheet-head m-only">
+          <span>flower &amp; arrangement</span>
+          <button type="button" class="m-close" data-close-sheet aria-label="Close flowers">✕</button>
+        </div>
+        <div class="flowers" id="flowers"></div>
 
-      <div class="arrange" id="arrange">
-        <button data-arrange="single" class="on" title="Single flower">🌻 single</button>
-        <button data-arrange="bouquet" title="Bouquet">💐 bouquet</button>
+        <div class="arrange" id="arrange">
+          <button type="button" data-arrange="single" class="on" title="Single flower">🌻 single</button>
+          <button type="button" data-arrange="bouquet" title="Bouquet">💐 bouquet</button>
+        </div>
       </div>
 
       <div class="controls" id="controls">
         <button id="skip">skip intro ⏭</button>
         <button id="overview">overview</button>
         <button id="replay">↺ replay</button>
+        <button id="music" type="button" title="music on" aria-pressed="true">♫</button>
         <button id="lyricsBtn" title="Upload .lrc lyrics">♪ lyrics</button>
         <button id="fs" title="fullscreen (F)">⤢ fullscreen</button>
       </div>
       <input type="file" id="lrcFile" accept=".lrc,.txt,text/plain" hidden />
+      <audio id="bgm" src="/audio/payphone.mp3" loop preload="auto"></audio>
 
       <div class="explore" id="explore">
+        <div class="m-sheet-head m-only">
+          <span>search languages</span>
+          <button type="button" class="m-close" data-close-sheet aria-label="Close search">✕</button>
+        </div>
         <div class="search">
           <span class="ico">⌕</span>
           <input id="q" placeholder="search a language… tamil, 사랑해, french" autocomplete="off" spellcheck="false" />
           <div class="results" id="results"></div>
         </div>
-        <div class="hint" id="hint">drag to rotate · scroll to zoom · esc = overview · space = replay</div>
+        <div class="hint" id="hint"><span class="hint-desk">drag to rotate · scroll to zoom · esc = overview · space = replay</span><span class="hint-touch">drag to rotate · pinch to zoom · tap a result to focus</span></div>
       </div>
 
       <aside class="lyrics" id="lyricsPanel" hidden>
-        <div class="lyrics-head"><span id="lyricsTitle">♪ lyrics</span><button id="lyricsClose" title="hide lyrics">✕</button></div>
-        <div class="lyrics-body" id="lyricsBody"></div>
+        <div class="lyrics-head"><span id="lyricsTitle">♪ lyrics</span><button type="button" id="lyricsUpload" class="m-only" title="Upload .lrc lyrics">upload</button><button type="button" id="lyricsClose" title="hide lyrics">✕</button></div>
+        <div class="lyrics-body" id="lyricsBody"><div class="lyr next">choose an .lrc file to see lyrics here…</div></div>
       </aside>
 
       <div class="stats">
@@ -82,6 +95,15 @@
       <div class="log" id="log"></div>
     </section>
   </div>
+  <button type="button" class="m-skip m-only" id="mSkip">skip intro ⏭</button>
+  <nav class="m-nav m-only" id="mNav" aria-label="Mobile controls">
+    <button type="button" data-mact="explore" aria-label="Explore languages"><span class="m-ico">⌕</span><span>Explore</span></button>
+    <button type="button" data-mact="flowers" aria-label="Flowers"><span class="m-ico">🌸</span><span>Flowers</span></button>
+    <button type="button" data-mact="lyrics" aria-label="Lyrics"><span class="m-ico">♪</span><span>Lyrics</span></button>
+    <button type="button" data-mact="replay" aria-label="Replay"><span class="m-ico">↺</span><span>Replay</span></button>
+    <button type="button" data-mact="overview" aria-label="Overview"><span class="m-ico">⌂</span><span>Overview</span></button>
+    <button type="button" data-mact="fullscreen" aria-label="Fullscreen"><span class="m-ico">⤢</span><span>Full</span></button>
+  </nav>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

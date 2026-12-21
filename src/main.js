@@ -32,6 +32,8 @@ const DURATION = 35.0;
 const QS = new URLSearchParams(location.search);
 const RENDER_MODE = QS.has("render");
 const FULL = !RENDER_MODE && !QS.has("reel");
+const MOBILE_MQ = window.matchMedia("(max-width: 720px), (max-height: 500px)");
+const isMobile = () => MOBILE_MQ.matches;
 if (RENDER_MODE) document.body.classList.add("render");
 if (FULL) document.body.classList.add("full");
 
@@ -242,6 +244,7 @@ async function init() {
     applyFlower(b.dataset.flower);
     replay();
   });
+  // (mobile sheet closes via replay/closeMobileSheets)
 
   function refreshLog() {
     buildLog(spots.map((s) => s.lang), SPOT_START, SPOT_DUR, SPOT_END + 0.3,
@@ -412,6 +415,8 @@ async function init() {
   };
   fit();
   window.addEventListener("resize", fit);
+  window.addEventListener("orientationchange", fit);
+  window.visualViewport?.addEventListener("resize", fit);
 
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
@@ -440,10 +445,81 @@ async function init() {
     lyricsPanel: document.getElementById("lyricsPanel"),
     lyricsTitle: document.getElementById("lyricsTitle"),
     lyricsClose: document.getElementById("lyricsClose"),
+    lyricsUpload: document.getElementById("lyricsUpload"),
+    mNav: document.getElementById("mNav"),
+    mBackdrop: document.getElementById("mBackdrop"),
+    mSkip: document.getElementById("mSkip"),
+    bgm: document.getElementById("bgm"),
+    music: document.getElementById("music"),
   };
+
+  // ---- background music: loop the track; unlock on first gesture if autoplay is blocked
+  const bgm = ui.bgm;
+  bgm.volume = 0.35;
+  let musicOn = true;
+  const UNLOCK_EVENTS = ["pointerdown", "mousedown", "touchstart", "touchend", "click", "keydown"];
+  let armed = false;
+  const disarmAutoplay = () => {
+    if (!armed) return;
+    armed = false;
+    for (const t of UNLOCK_EVENTS) window.removeEventListener(t, armAutoplay, true);
+  };
+  const armAutoplay = (e) => {
+    if (e?.target instanceof Element && e.target.closest("#music")) return;
+    if (!musicOn || !bgm.paused) { disarmAutoplay(); return; }
+    bgm.play().then(disarmAutoplay).catch(() => {});
+  };
+  const armAll = () => {
+    if (armed) return;
+    armed = true;
+    for (const t of UNLOCK_EVENTS) window.addEventListener(t, armAutoplay, true);
+  };
+  const syncMusicBtn = () => {
+    const playing = !bgm.paused;
+    ui.music.textContent = playing ? "♫" : "♪";
+    ui.music.title = playing ? "music on" : "music off";
+    ui.music.setAttribute("aria-pressed", String(playing));
+  };
+  const playMusic = () => {
+    if (musicOn && bgm.paused) bgm.play().then(disarmAutoplay).catch(() => {});
+  };
+  bgm.addEventListener("play", syncMusicBtn);
+  bgm.addEventListener("playing", () => ui.music.classList.remove("needs-tap"));
+  bgm.addEventListener("pause", syncMusicBtn);
+  syncMusicBtn();
+  bgm.play().catch(() => {
+    syncMusicBtn();
+    if (!musicOn) return;
+    ui.music.classList.add("needs-tap");
+    ui.music.title = "tap to play music";
+    armAll();
+  });
+  ui.music.addEventListener("click", () => {
+    ui.music.classList.remove("needs-tap");
+    if (bgm.paused) { musicOn = true; playMusic(); }
+    else { musicOn = false; bgm.pause(); }
+  });
+
+  // ---- mobile HUD: bottom-sheet tabs (explore / flowers / lyrics)
+  let mobileSheet = null;
+  function syncMobileNav() {
+    ui.mNav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.mact === mobileSheet));
+  }
+  function setMobileSheet(name) {
+    if (mobileSheet === "lyrics" && name !== "lyrics") ui.lyricsPanel.hidden = true;
+    mobileSheet = name;
+    document.body.classList.toggle("m-open-explore", name === "explore");
+    document.body.classList.toggle("m-open-flowers", name === "flowers");
+    document.body.classList.toggle("m-open-lyrics", name === "lyrics");
+    if (name === "lyrics") ui.lyricsPanel.hidden = false;
+    ui.q.blur();
+    syncMobileNav();
+  }
+  function closeMobileSheets() { if (mobileSheet) setMobileSheet(null); }
 
   function enterExplore() {
     if (mode === "explore") return;
+    closeMobileSheets();
     mode = "explore";
     // settle the scene in its final state, but glide the camera there instead of jumping
     const p0 = camera.position.clone(), l0 = lookAt.clone();
@@ -456,10 +532,11 @@ async function init() {
     frameView(desiredPos, desiredTarget);
     flyTo(desiredPos, desiredTarget);
     document.body.classList.add("exploring");
-    ui.q.focus({ preventScroll: true });
+    if (!isMobile()) ui.q.focus({ preventScroll: true });
   }
 
   function replay() {
+    closeMobileSheets();
     if (focus) { focus.mesh.visible = false; focus = null; }
     mode = "intro";
     flying = false;
@@ -487,6 +564,7 @@ async function init() {
 
   function focusLanguage(langIndex) {
     if (mode !== "explore") enterExplore();
+    closeMobileSheets();
     if (focus) focus.mesh.visible = false;
     // choose a word on the side of the sunflower currently facing the camera, for a short flight
     const local = flowerGroup.worldToLocal(camera.position.clone());
@@ -529,16 +607,38 @@ async function init() {
     else if (e.key === "Escape") { ui.q.value = ""; ui.results.innerHTML = ""; ui.q.blur(); overview(); }
     e.stopPropagation();
   });
-  ui.results.addEventListener("mousedown", (e) => {
+  ui.results.addEventListener("pointerdown", (e) => {
     const b = e.target.closest("button");
     if (b) { e.preventDefault(); focusLanguage(+b.dataset.i); }
   });
 
+  const canFullscreen = typeof document.documentElement.requestFullscreen === "function";
+  if (!canFullscreen) {
+    ui.fs.style.display = "none";
+    const mFull = ui.mNav.querySelector('[data-mact="fullscreen"]');
+    if (mFull) mFull.style.display = "none";
+  }
   ui.skip.addEventListener("click", enterExplore);
   ui.replay.addEventListener("click", replay);
   ui.overview.addEventListener("click", overview);
-  ui.fs.addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()));
+  ui.fs.addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else document.documentElement.requestFullscreen?.().catch?.(() => {});
+  });
   ui.lyricsBtn.addEventListener("click", () => ui.lrcFile.click());
+  ui.mSkip.addEventListener("click", enterExplore);
+  ui.lyricsUpload.addEventListener("click", () => ui.lrcFile.click());
+  ui.mNav.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const act = b.dataset.mact;
+    if (act === "explore" || act === "flowers" || act === "lyrics") setMobileSheet(mobileSheet === act ? null : act);
+    else if (act === "overview") { closeMobileSheets(); overview(); }
+    else if (act === "replay") { closeMobileSheets(); replay(); }
+    else if (act === "fullscreen") ui.fs.click();
+  });
+  ui.mBackdrop.addEventListener("click", closeMobileSheets);
+  document.querySelectorAll("[data-close-sheet]").forEach((b) => b.addEventListener("click", closeMobileSheets));
   ui.lrcFile.addEventListener("change", async () => {
     const f = ui.lrcFile.files?.[0];
     if (!f) return;
@@ -546,10 +646,11 @@ async function init() {
     lyricLines = parsed.lines;
     invalidateLyrics();
     ui.lyricsTitle.textContent = [parsed.meta.ar, parsed.meta.ti].filter(Boolean).join(" — ") || f.name;
-    ui.lyricsPanel.hidden = false;
+    if (isMobile()) setMobileSheet("lyrics");
+    else ui.lyricsPanel.hidden = false;
     ui.lrcFile.value = "";
   });
-  ui.lyricsClose.addEventListener("click", () => { ui.lyricsPanel.hidden = true; });
+  ui.lyricsClose.addEventListener("click", () => { if (mobileSheet === "lyrics") setMobileSheet(null); else ui.lyricsPanel.hidden = true; });
   window.addEventListener("keydown", (e) => {
     if (e.target === ui.q) return;
     if (e.code === "Space") { e.preventDefault(); replay(); }
